@@ -165,7 +165,7 @@ order.
 |---|---|---|
 | `subset` | `subdir` | narrow the tree to a subdirectory |
 | `sanitise` | `also_strip_class`, `strict`, `report_only`, `drop_unparsable` | apply the shared SVG policy in place; `drop_unparsable` removes a file the policy cannot parse instead of leaving it unchecked |
-| `slugify` | `dirs`, `hyphenate_dots` | lowercase and hyphenate filenames; `dirs` slugs directory names too, `hyphenate_dots` turns a dot in the stem into a hyphen. Two names slugging to one fail the run |
+| `slugify` | `dirs`, `hyphenate_dots`, `rename` | lowercase and hyphenate filenames; `dirs` slugs directory names too, `hyphenate_dots` turns a dot in the stem into a hyphen, and `rename` maps an upstream stem to the one to slug instead (Health Icons' `{"!": "exclamation-point"}`, since `!` slugs to nothing). Two names slugging to one fail the run, and so does a `rename` stem no file carries |
 | `categorise` | `by`: `cldr` or `passthrough` | file emoji by Unicode group; `cldr` adds the taxonomy fetch automatically |
 | `indexer` | `targets`: `codepoints`, `names` | write the emoji lookup files |
 | `flatten-variants` | `variants` (`path`, `prefix`, `suffix`), `separator`, `slug` | merge several upstream directories into one flat set; `slug` slugs each stem before the affix |

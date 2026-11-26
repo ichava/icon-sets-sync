@@ -185,8 +185,9 @@ type transformConfig struct {
 	ReportOnly     bool `json:"report_only"`
 	DropUnparsable bool `json:"drop_unparsable"`
 
-	Dirs          bool `json:"dirs"`
-	HyphenateDots bool `json:"hyphenate_dots"`
+	Dirs          bool              `json:"dirs"`
+	HyphenateDots bool              `json:"hyphenate_dots"`
+	Rename        map[string]string `json:"rename"`
 
 	By string `json:"by"`
 
@@ -237,7 +238,7 @@ func buildTransforms(raw []map[string]any) ([]pipeline.Transform, bool, error) {
 				DropUnparsable: tc.DropUnparsable,
 			})
 		case "slugify":
-			out = append(out, transforms.Slugify{Dirs: tc.Dirs, HyphenateDots: tc.HyphenateDots})
+			out = append(out, transforms.Slugify{Dirs: tc.Dirs, HyphenateDots: tc.HyphenateDots, Rename: tc.Rename})
 		case "categorise":
 			by := text.OrDefault(tc.By, "passthrough")
 			if by == "cldr" {

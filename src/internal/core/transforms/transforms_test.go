@@ -600,6 +600,11 @@ func TestSlugifyOptions(t *testing.T) {
 		{"dirs", Slugify{Dirs: true}, []string{"Game & Sports/Ball.svg", "User & Faces/a/B c.svg"},
 			[]string{"game-sports/ball.svg", "user-faces/a/b-c.svg"}},
 		{"dirs off leaves directories", Slugify{}, []string{"Game & Sports/Ball.svg"}, []string{"Game & Sports/ball.svg"}},
+		// Health Icons: `!` slugs to nothing, so it takes its upstream title, in
+		// every directory it appears in, and the rest of the tree slugs as usual.
+		{"rename", Slugify{Rename: map[string]string{"!": "Exclamation Point"}},
+			[]string{"filled/typography/!.svg", "outline/typography/!.svg", "outline/typography/A.svg"},
+			[]string{"filled/typography/exclamation-point.svg", "outline/typography/a.svg", "outline/typography/exclamation-point.svg"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -630,6 +635,11 @@ func TestSlugifyRefusesACollision(t *testing.T) {
 		{"two files", Slugify{HyphenateDots: true}, []string{"a.b.svg", "a-b.svg"}},
 		{"two directories", Slugify{Dirs: true}, []string{"A B/x.svg", "a-b/y.svg"}},
 		{"a name with nothing to keep", Slugify{HyphenateDots: true}, []string{"!.svg"}},
+		{"a rename onto an existing name", Slugify{Rename: map[string]string{"!": "a"}}, []string{"!.svg", "a.svg"}},
+		// A rename whose stem upstream no longer ships is a renamed upstream
+		// file; carrying on would leave the rule silently doing nothing.
+		{"a rename that matches nothing", Slugify{Rename: map[string]string{"?": "question"}}, []string{"a.svg"}},
+		{"a rename to nothing", Slugify{Rename: map[string]string{"!": "!!"}}, []string{"!.svg"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

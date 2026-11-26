@@ -289,7 +289,7 @@ func TestEmojiUnicodeVersionComesFromSettings(t *testing.T) {
 func TestBuildTransformsCarriesEveryOption(t *testing.T) {
 	got, _, err := buildTransforms([]map[string]any{
 		{"type": "sanitise", "drop_unparsable": true},
-		{"type": "slugify", "dirs": true, "hyphenate_dots": true},
+		{"type": "slugify", "dirs": true, "hyphenate_dots": true, "rename": map[string]any{"!": "exclamation-point"}},
 		{"type": "flatten-variants", "slug": true, "variants": []any{map[string]any{"path": "a", "suffix": "-a"}}},
 		{"type": "split-variants", "variants": []any{map[string]any{"path": "p", "from": "32", "suffix": "-s", "flatten_prefix": true}}},
 		{"type": "exclude", "names": []any{"n"}, "directories": []any{"d"},
@@ -301,7 +301,7 @@ func TestBuildTransformsCarriesEveryOption(t *testing.T) {
 	if s := got[0].(transforms.Sanitise); !s.DropUnparsable {
 		t.Error("sanitise lost drop_unparsable")
 	}
-	if s := got[1].(transforms.Slugify); !s.Dirs || !s.HyphenateDots {
+	if s := got[1].(transforms.Slugify); !s.Dirs || !s.HyphenateDots || s.Rename["!"] != "exclamation-point" {
 		t.Errorf("slugify got %+v", s)
 	}
 	if f := got[2].(transforms.FlattenVariants); !f.Slug || f.Variants[0].Suffix != "-a" {
