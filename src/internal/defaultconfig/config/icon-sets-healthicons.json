@@ -1,0 +1,37 @@
+{
+  "_note": "Health Icons, moved out of ichava/icon-sets-extras into its own pack on 2026-11-26 (this recipe was icon-sets-extras-health-icons). public/icons/svg/<style>/<category>/<name>.svg is kept as it is, so the four styles become the pack's variants (outline, filled, outline-24px, filled-24px) and the 21 categories stay folders inside each. Names are slugged (`blood-a_n` -> `blood-a-n`, `A` -> `a`); `!` slugs to nothing and is renamed to `exclamation-point`, its upstream title. Its LICENSE splits icons (CC0) from website code (MIT), so it is pinned by SHA-256.",
+  "name": "icon-sets-healthicons",
+  "pack": "ichava/icon-sets-healthicons",
+  "pack_root": "/work/icon-sets-healthicons",
+  "current_version": "3.1.0",
+  "version_check_url": "https://registry.npmjs.org/healthicons/latest",
+  "licence_sha256": "d36196c6c2b0a983415778adddf81bfe63c51f408e707a36fa2b029d65e92d06",
+  "licence_set": "healthicons",
+  "source": {
+    "type": "npm",
+    "package": "healthicons",
+    "source_path": "public/icons/svg"
+  },
+  "transforms": [
+    {
+      "type": "sanitise"
+    },
+    {
+      "type": "slugify",
+      "rename": {
+        "!": "exclamation-point"
+      }
+    }
+  ],
+  "sinks": [
+    {
+      "type": "filesystem",
+      "root": "{pack_root}/resources/assets/svg/files"
+    },
+    {
+      "type": "git-branch",
+      "repo_root": "{pack_root}",
+      "branch": "chore/sync-upstream-{version}"
+    }
+  ]
+}

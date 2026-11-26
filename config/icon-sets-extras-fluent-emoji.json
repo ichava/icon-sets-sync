@@ -1,5 +1,5 @@
 {
-  "_note": "One of the 20 sets of ichava/icon-sets-extras, each refreshed by its own config into files/<set>/ and licenses/<set>/, with its version recorded at upstream.sets.<set>.current_version in the pack's config.json. assets/<Emoji>/[<Tone>/]{Flat,High Contrast}/<file>.svg flattened and slugged. The Color style (3,145 files, 132 MB of gradients) is excluded by directory; the 3D PNGs are not SVGs. Upstream has no tags, so the version is a commit. Reproduces the committed pack byte for byte: a dry run at the pinned version against the local checkout on 2026-11-04 wrote 4,740 SVGs with 0 added, removed or changed.",
+  "_note": "One of the 19 sets of ichava/icon-sets-extras, each refreshed by its own config into files/<set>/ and licenses/<set>/, with its version recorded at upstream.sets.<set>.current_version in the pack's config.json. assets/<Emoji>/[<Tone>/]{Flat,High Contrast}/<file>.svg flattened and slugged. The Color style (3,145 files, 132 MB of gradients) is excluded by directory; the 3D PNGs are not SVGs. Upstream has no tags, so the version is a commit. Reproduces the committed pack byte for byte: a dry run at the pinned version against the local checkout on 2026-11-04 wrote 4,740 SVGs with 0 added, removed or changed.",
   "name": "icon-sets-extras-fluent-emoji",
   "pack": "ichava/icon-sets-extras",
   "pack_root": "/work/icon-sets-extras",
