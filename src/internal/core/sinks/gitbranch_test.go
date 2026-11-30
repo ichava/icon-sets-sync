@@ -165,3 +165,145 @@ func TestARerunReplacesTheSyncsOwnCommit(t *testing.T) {
 		t.Errorf("%s commits on the branch, want the one new sync commit", n)
 	}
 }
+
+func runGitBranchAs(t *testing.T, pack, version, author string) error {
+	t.Helper()
+	ctx := &pipeline.Context{PipelineName: "demo", WorkingDir: t.TempDir(),
+		Config: map[string]any{}, Extras: map[string]any{}, Metrics: map[string]any{}}
+	ctx.SetFetchedVersion(version)
+	g := gitx.New()
+	g.Author = author
+	g.Env = []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
+	return GitBranch{RepoRoot: pack, Branch: "chore/sync-upstream", Git: g}.Execute(ctx)
+}
+
+// gitInAs is gitIn with a chosen author and committer.
+func gitInAs(t *testing.T, dir, name, email string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME="+name, "GIT_AUTHOR_EMAIL="+email,
+		"GIT_COMMITTER_NAME="+name, "GIT_COMMITTER_EMAIL="+email,
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// git.author set to a person's own identity: that person's commits on the
+// branch are theirs, not the sync's, and survive the next run.
+func TestAPersonsCommitUnderTheSyncIdentityIsKept(t *testing.T) {
+	pack, person := packWithRemote(t)
+	me := "Person <person@example.invalid>"
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a2</svg>")
+	if err := runGitBranchAs(t, pack, "2.0.0", me); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	gitIn(t, person, "checkout", "-q", "-b", "chore/sync-upstream", "origin/chore/sync-upstream")
+	write(t, filepath.Join(person, "tests/guard.txt"), "new guard\n")
+	gitIn(t, person, "commit", "-q", "-am", "test: fix the guard")
+	gitIn(t, person, "push", "-q", "origin", "chore/sync-upstream")
+
+	gitIn(t, pack, "checkout", "-q", "main")
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a3</svg>")
+	if err := runGitBranchAs(t, pack, "3.0.0", me); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	if got := gitIn(t, person, "show", "origin/chore/sync-upstream:tests/guard.txt"); got != "new guard" {
+		t.Errorf("the person's commit was dropped as the sync's own: guard.txt = %q", got)
+	}
+	if n := gitIn(t, person, "rev-list", "--count", "origin/main..origin/chore/sync-upstream"); n != "2" {
+		t.Errorf("%s commits on the branch, want the new sync commit and the person's", n)
+	}
+}
+
+// A changed git.author does not turn the sync's earlier commit into a
+// person's: the trailer says whose it is, so it is replaced, not replayed.
+func TestAChangedSyncAuthorStillReplacesTheSyncsCommit(t *testing.T) {
+	pack, person := packWithRemote(t)
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a2</svg>")
+	if err := runGitBranchAs(t, pack, "2.0.0", "Old Bot <old-bot@example.invalid>"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, pack, "checkout", "-q", "main")
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a3</svg>")
+	if err := runGitBranchAs(t, pack, "3.0.0", "New Bot <new-bot@example.invalid>"); err != nil {
+		t.Fatalf("the old sync commit was replayed and conflicted: %v", err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	if log := gitIn(t, person, "log", "--format=%an", "origin/main..origin/chore/sync-upstream"); log != "New Bot" {
+		t.Errorf("branch authors = %q, want only the new sync commit", log)
+	}
+}
+
+// A sync commit made before the trailer existed is still recognised by its
+// identity and subject, and replaced.
+func TestALegacySyncCommitWithoutTheTrailerIsReplaced(t *testing.T) {
+	pack, person := packWithRemote(t)
+	gitIn(t, person, "checkout", "-q", "-b", "chore/sync-upstream")
+	write(t, filepath.Join(person, "icons/a.svg"), "<svg>a2</svg>")
+	name, email := "ichava-sync-bot", "41898282+github-actions[bot]@users.noreply.github.com"
+	gitInAs(t, person, name, email, "commit", "-q", "-am", "chore(upstream): bump demo to v2.0.0")
+	gitIn(t, person, "push", "-q", "origin", "chore/sync-upstream")
+
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a3</svg>")
+	if _, err := runGitBranch(t, pack, "3.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	if n := gitIn(t, person, "rev-list", "--count", "origin/main..origin/chore/sync-upstream"); n != "1" {
+		t.Errorf("%s commits on the branch, want the legacy sync commit replaced by the new one", n)
+	}
+}
+
+// A run that stops for review puts the checkout back where it started, so a
+// re-run sees the pack as it was and syncs again.
+func TestAStoppedRunReturnsTheCheckout(t *testing.T) {
+	pack, person := packWithRemote(t)
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a2</svg>")
+	if _, err := runGitBranch(t, pack, "2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	gitIn(t, person, "checkout", "-q", "-b", "chore/sync-upstream", "origin/chore/sync-upstream")
+	write(t, filepath.Join(person, "icons/a.svg"), "<svg>hand-tuned</svg>")
+	gitIn(t, person, "commit", "-q", "-am", "fix: hand-tune a")
+	gitIn(t, person, "push", "-q", "origin", "chore/sync-upstream")
+
+	gitIn(t, pack, "checkout", "-q", "main")
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a3</svg>")
+	if _, err := runGitBranch(t, pack, "3.0.0"); !errors.Is(err, ErrNeedsReview) {
+		t.Fatalf("err = %v, want a review", err)
+	}
+	if b := gitIn(t, pack, "rev-parse", "--abbrev-ref", "HEAD"); b != "main" {
+		t.Errorf("the checkout was left on %q, want main", b)
+	}
+}
+
+// A person's commit whose change the new sync already makes is dropped
+// rather than kept as an empty commit (without --empty=drop, which needs git
+// 2.45).
+func TestAKeptCommitTheSyncAlreadyMakesIsDropped(t *testing.T) {
+	pack, person := packWithRemote(t)
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a2</svg>")
+	if _, err := runGitBranch(t, pack, "2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	gitIn(t, person, "checkout", "-q", "-b", "chore/sync-upstream", "origin/chore/sync-upstream")
+	write(t, filepath.Join(person, "icons/a.svg"), "<svg>a3</svg>")
+	gitIn(t, person, "commit", "-q", "-am", "fix: a3 by hand")
+	gitIn(t, person, "push", "-q", "origin", "chore/sync-upstream")
+
+	gitIn(t, pack, "checkout", "-q", "main")
+	write(t, filepath.Join(pack, "icons/a.svg"), "<svg>a3</svg>")
+	if _, err := runGitBranch(t, pack, "3.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, person, "fetch", "-q", "origin")
+	if n := gitIn(t, person, "rev-list", "--count", "origin/main..origin/chore/sync-upstream"); n != "1" {
+		t.Errorf("%s commits on the branch, want the emptied person's commit dropped", n)
+	}
+}
