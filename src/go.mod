@@ -12,6 +12,11 @@ module github.com/ichava/icon-sets-sync/src
 
 go 1.26.0
 
+// The language floor stays 1.26.0; the toolchain is the patch release that
+// fixes GO-2026-6859 (net/http, fixed in go1.26.11). setup-go reads this line
+// through go-version-file, so CI builds and runs govulncheck on it.
+toolchain go1.26.11
+
 // v0.1.0 to v0.1.2 were published from history rewritten on 2026-11-13, so the
 // Go proxy and sum.golang.org serve code that git no longer holds. The next
 // release is v0.1.3 (release-as in release-please-config.json).

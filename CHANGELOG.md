@@ -25,6 +25,7 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ### Security
 
+- **The toolchain is go1.26.11** (`toolchain` in `src/go.mod`; the language floor stays 1.26.0), the patch release that fixes GO-2026-6859, an HTTP/1 server crash from a `MaxBytesReader` header race in `net/http`. CI built with go1.26.0, so the new govulncheck step reported it on this pull request.
 - **`golang.org/x/sys` v0.41.0 → v0.44.0** (indirect), the release that fixes GO-2026-5024. `make vuln` reported it in a required module the code does not call; it now reports no vulnerabilities at all.
 
 ## [0.1.3] - 2026-11-24
