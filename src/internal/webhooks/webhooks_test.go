@@ -142,6 +142,7 @@ func TestURLRules(t *testing.T) {
 		{local, "http://127.0.0.1:8080/x", true, true},
 		{local, "http://hooks.example.com/x", false, false},
 		{strict, "ftp://hooks.example.com/x", false, false},
+		// @credential-literal-exempt: a URL with userinfo that CheckURL must refuse; no real account
 		{strict, "https://user:pw@hooks.example.com/x", false, false},
 	} {
 		loop, err := c.p.CheckURL(c.url)
@@ -328,8 +329,8 @@ func TestDispatcherRetriesThenDisables(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no webhook.disabled after the 50th consecutive failure")
 	}
-	if !Disabled(dir, "ci") {
-		t.Fatal("not disabled")
+	if off, err := Disabled(dir, "ci"); err != nil || !off {
+		t.Fatalf("not disabled: %v", err)
 	}
 	before := recv.count()
 	bus.Publish(testEvent(t))
@@ -341,7 +342,7 @@ func TestDispatcherRetriesThenDisables(t *testing.T) {
 	recv.mu.Lock()
 	recv.status = http.StatusOK
 	recv.mu.Unlock()
-	if _, r := d.Test(ctx, w); r.Err != nil || Disabled(dir, "ci") {
+	if _, r := d.Test(ctx, w); r.Err != nil || mustDisabled(t, dir, "ci") {
 		t.Fatalf("a successful test turns it back on: %v", r.Err)
 	}
 	cancel()
@@ -352,5 +353,28 @@ func TestStreamOnlyTypesNeverReachAWebhook(t *testing.T) {
 	w := settings.Webhook{Events: []string{events.JobProgress, events.JobFinished}}
 	if wants(w, events.JobProgress) || !wants(w, events.JobFinished) || wants(w, events.JobStarted) {
 		t.Fatal("event filter")
+	}
+}
+
+func mustDisabled(t *testing.T, dir, name string) bool {
+	t.Helper()
+	off, err := Disabled(dir, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return off
+}
+
+func TestDisabledReportsAnUnreadableStateFile(t *testing.T) {
+	dir := t.TempDir()
+	if off, err := Disabled(dir, "ci"); err != nil || off {
+		t.Fatalf("a missing state file is not an error and disables nothing: off=%v err=%v", off, err)
+	}
+	path := filepath.Join(dir, StateFile)
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Disabled(dir, "ci"); err == nil {
+		t.Fatal("an unreadable state file must be an error, not \"on\"")
 	}
 }

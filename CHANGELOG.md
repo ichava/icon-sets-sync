@@ -13,6 +13,9 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 - **A run that stops for review puts the checkout back.** When a kept commit no longer applied, or the push was refused, the pack checkout was left on the sync branch with the new sync commit, so the next run found nothing to do. It now returns to the branch it started on.
 - **Replaying kept commits works with git older than 2.45.** `cherry-pick --empty=drop` needs git 2.45, and Apple's git is 2.39, so every kept commit failed as "does not apply" there. An emptied pick is now kept and then dropped.
 - **A YAML global config is read-only on the Settings page,** with a pointer to the config editor, instead of offering Save buttons that were all refused. Two saves at the same moment retry once instead of failing with "the file changed on disk after it was opened".
+- **`webhooks list` no longer shows an endpoint as "on" when its state cannot be read.** `webhooks.Disabled` dropped the error from loading the state file, so a file with the wrong permissions or bad JSON read as "never disabled". It now returns the error, and `webhooks list` reports it; a missing file still means nothing was disabled. `TestDisabledReportsAnUnreadableStateFile` covers both.
+- **The web tests generate their launch token** instead of holding the literal `test-launch-token`, so secret scanning has nothing to report.
+- **The dry-run tests no longer depend on the developer's global git config.** `fakePack` committed its fixture with the global hooks and identity guards in force, so a machine whose pre-commit hook refuses a repository with no remote failed five tests; it now runs git with `GIT_CONFIG_GLOBAL=/dev/null`, as `gitIn` already did.
 
 ## [0.1.3] - 2026-11-24
 
