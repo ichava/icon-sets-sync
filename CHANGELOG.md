@@ -19,6 +19,10 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 - **golangci-lint runs on the whole tree, locally and in CI.** The 21 older issues `make lint` skipped with `--new-from-rev=main` are fixed: unchecked `Close` and `Fprint` results, two `WriteString(fmt.Sprintf(…))`, and `ui`'s `noInput`, which `Init` stored and never read (it now decides `Interactive()`, as `c.NoInput` did). The baseline is gone, because it only grew (19 on 2026-11-04, 21 four weeks later), and the Go job in `tests.yml` runs golangci-lint v2.15.0 with no caps. A planted unchecked `Close` fails `make lint`.
 - **`make vuln` runs govulncheck where Go's TLS cannot**, and CI runs it too. Go on macOS verifies TLS through the system's Security framework, so a sandboxed shell got `x509: OSStatus -26276` from vuln.go.dev whatever `SSL_CERT_FILE` said. The target fetches the database with `curl` and scans it offline (`-db file://`), with govulncheck pinned to v1.9.0.
 
+### Security
+
+- **`golang.org/x/sys` v0.41.0 → v0.44.0** (indirect), the release that fixes GO-2026-5024. `make vuln` reported it in a required module the code does not call; it now reports no vulnerabilities at all.
+
 ## [0.1.3] - 2026-11-24
 
 ### Changed
