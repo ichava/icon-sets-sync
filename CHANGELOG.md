@@ -4,6 +4,10 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Added
+
+- A sync that moves a pack to a new upstream version now warns when the pack's prose still names the old one: Markdown at the pack root and under `docs/`, and `package.description` in the version file (`CHANGELOG.md` is skipped). The sync stamps version keys only, so icon-sets-lucide#6 kept 1.68.0 in four places after moving to 1.72.0. The warning lists the files, and the run records them in the `version_stamp_stale_prose` metric.
+
 ### Fixed
 
 - **A directory or file path saved from the Settings page with `~` now works at run time.** The form checked `~/packs` against the expanded path but saved it as typed, and the loader expands `~` only in list settings, so `workspace`, `config_dir`, `private_config_dir`, `npm_path` and the TLS files were read as the relative path `./~/packs`. The save now writes the absolute path it checked.

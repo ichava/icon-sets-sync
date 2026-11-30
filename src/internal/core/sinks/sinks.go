@@ -325,9 +325,22 @@ func (s VersionStamp) Execute(ctx *pipeline.Context) error {
 		return nil
 	}
 
+	previous := config.ReadVendoredVersion(s.Pack)
 	path, err := config.WriteVendoredVersion(s.Pack, version)
 	if err != nil {
 		return err
+	}
+	if previous != "" && previous != version {
+		// Version keys move on their own; prose that names the old version
+		// (a description, ATTRIBUTION.md, docs) needs a person.
+		stale, err := config.StaleVersionMentions(s.Pack, previous)
+		if err != nil {
+			log.Warn("version-stamp: could not check prose for the old version", "pack", s.Pack.Pack, "err", err)
+		} else if len(stale) > 0 {
+			log.Warn("version-stamp: prose still names the old version; update it by hand",
+				"pack", s.Pack.Pack, "old", previous, "new", version, "files", stale)
+			ctx.Metric("version_stamp_stale_prose", map[string]any{"old": previous, "files": stale})
+		}
 	}
 	if path == "" {
 		// Not a failure: a pack with no version file simply has nothing to
