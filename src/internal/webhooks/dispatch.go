@@ -266,8 +266,12 @@ func (d *Dispatcher) setState(name string, change func(*endpointState)) {
 }
 
 // Disabled reports whether name was turned off after DisableAfter failures.
-func Disabled(stateDir, name string) bool {
+// A missing state file means nothing was ever disabled; a state file that
+// cannot be read (bad permissions, bad JSON) is an error, never "on".
+func Disabled(stateDir, name string) (bool, error) {
 	all := map[string]endpointState{}
-	_, _ = statefile.Load(filepath.Join(stateDir, StateFile), &all)
-	return all[name].Disabled
+	if _, err := statefile.Load(filepath.Join(stateDir, StateFile), &all); err != nil {
+		return false, err
+	}
+	return all[name].Disabled, nil
 }

@@ -474,13 +474,13 @@ func extractTarGz(archive, dest string, limits ExtractLimits) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		return err
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 
 	tr := tar.NewReader(gz)
 	for {
@@ -527,7 +527,7 @@ func extractZip(archive, dest string, limits ExtractLimits) error {
 	if err != nil {
 		return err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 
 	for _, f := range r.File {
 		if err := budget.entry(f.Name); err != nil {
@@ -553,7 +553,7 @@ func extractZip(archive, dest string, limits ExtractLimits) error {
 			return err
 		}
 		err = writeMember(path, rc, f.Mode(), budget)
-		rc.Close()
+		_ = rc.Close()
 		if err != nil {
 			return err
 		}
@@ -597,7 +597,7 @@ func writeMember(path string, src io.Reader, mode os.FileMode, budget *extractBu
 		// removing by path: the extraction is being abandoned, and a path built
 		// from archive entry names should be touched only where it must be.
 		_ = out.Truncate(0)
-		out.Close()
+		_ = out.Close()
 		return err
 	}
 	return out.Close()

@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -290,7 +292,16 @@ func (f *fakeEngine) AuditManifestPack(_ context.Context, req AuditRequest, h Au
 	return rs, nil
 }
 
-const testToken = "test-launch-token"
+// testToken is the launch token the test server is started with. It is generated
+// once per run, never written down, so secret scanning has nothing to report
+// (testing.md: credentials are generated at run time).
+var testToken = func() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}()
 
 func newTestServer(t *testing.T, mutate ...func(*Options)) (*Server, *fakeEngine) {
 	t.Helper()

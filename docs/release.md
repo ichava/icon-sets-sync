@@ -56,7 +56,8 @@ release. Its tags (`v0.1.0`, `src/v0.1.0`) are final and stay where they are.
 ## Cutting a release
 
 1. `go -C src vet ./...`, `go -C src test -count=1 ./...` and `gofmt -l src` (empty). `make test`
-   runs the first two and `make lint` the formatting check. The suite covers config loading and the schema, the settings
+   runs the first two, `make lint` the formatting check and golangci-lint, and `make vuln`
+   govulncheck; CI's Go job runs all of them. The suite covers config loading and the schema, the settings
    precedence, the checker's version comparison, the pipeline, the recipes, git and gh invocation,
    the sync orchestration, and the vendored-version contract.
 2. Write the notes in `CHANGELOG.md`'s one `## [Unreleased]` section, on `main`, through the pull

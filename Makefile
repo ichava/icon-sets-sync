@@ -121,10 +121,12 @@ test-go:  ## Go: vet + test with the host's Go toolchain
 	go -C src test -count=1 ./...
 
 # golangci-lint runs when it is installed and is skipped with a note when it is
-# not, so `make lint` needs nothing beyond Go. CI runs gofmt and vet. It reports
-# only issues new since main: the tree carried 19 older ones on 2026-11-04.
-# `make lint GOLANGCI_ARGS=` shows them all.
-GOLANGCI_ARGS ?= --new-from-rev=main
+# not, so `make lint` needs nothing beyond Go. CI runs it too (tests.yml, the Go
+# job), on the whole tree: the 21 older issues it used to skip with
+# --new-from-rev=main were fixed on 2026-11-30, and a baseline that excuses old
+# issues only grows (19 on 2026-11-04, 21 four weeks later). The two caps are
+# lifted so the count is the whole count, not golangci-lint's default sample.
+GOLANGCI_ARGS ?= --max-issues-per-linter=0 --max-same-issues=0
 .PHONY: lint
 lint:  ## gofmt check + go vet, and golangci-lint when it is installed
 	@test -z "$$(gofmt -l src)" || { echo "gofmt would reformat:"; gofmt -l src; exit 1; }
@@ -134,6 +136,21 @@ lint:  ## gofmt check + go vet, and golangci-lint when it is installed
 	else \
 		echo "golangci-lint is not installed; skipped (https://golangci-lint.run/welcome/install/)"; \
 	fi
+
+# govulncheck reads vuln.go.dev over TLS. On macOS, Go verifies TLS through the
+# system's Security framework, and a sandboxed or locked-down shell that cannot
+# reach it fails with "x509: OSStatus -26276" whatever SSL_CERT_FILE says. So the
+# database is fetched with curl, which carries its own trust store, and scanned
+# offline (`-db file://`). The same target runs in CI. The scanner is pinned.
+GOVULNCHECK_VERSION ?= v1.9.0
+VULNDB_DIR ?= $(or $(TMPDIR),/tmp)/icon-sets-sync-vulndb
+.PHONY: vuln
+vuln:  ## govulncheck against a vuln.go.dev snapshot fetched with curl
+	@rm -rf "$(VULNDB_DIR)" "$(VULNDB_DIR).zip" && mkdir -p "$(VULNDB_DIR)"
+	curl -fsSL --retry 3 -o "$(VULNDB_DIR).zip" https://vuln.go.dev/vulndb.zip
+	cd "$(VULNDB_DIR)" && unzip -q "$(VULNDB_DIR).zip"
+	@test -f "$(VULNDB_DIR)/index/modules.json" || { echo "vuln.go.dev snapshot has no index/modules.json"; exit 1; }
+	go -C src run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -db "file://$(VULNDB_DIR)" ./...
 
 .PHONY: format
 format:  ## gofmt -w

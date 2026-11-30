@@ -400,13 +400,13 @@ func newVersionCommand() *cobra.Command {
 			// Scripts and the Composer launcher read this; keep the
 			// "<name> <version>" shape on the first line.
 			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "%s %s\n", version.Name, version.Version())
+			_, _ = fmt.Fprintf(out, "%s %s\n", version.Name, version.Version())
 			if g.verbose {
 				if c := version.Commit(); c != "" {
-					fmt.Fprintf(out, "commit %s\n", c)
+					_, _ = fmt.Fprintf(out, "commit %s\n", c)
 				}
 				if d := version.Date(); d != "" {
-					fmt.Fprintf(out, "built  %s\n", d)
+					_, _ = fmt.Fprintf(out, "built  %s\n", d)
 				}
 			}
 			return nil

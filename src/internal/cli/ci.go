@@ -99,12 +99,12 @@ func reportCheckToGitHub(w io.Writer, results []checker.Result, annotate bool) e
 			status = "update available"
 			stalePacks = append(stalePacks, resultName(r))
 			if annotate {
-				fmt.Fprint(w, annotation("warning", resultName(r)+" is behind upstream", fmt.Sprintf("%s -> %s", text.OrDash(r.Current), r.Latest)))
+				_, _ = fmt.Fprint(w, annotation("warning", resultName(r)+" is behind upstream", fmt.Sprintf("%s -> %s", text.OrDash(r.Current), r.Latest)))
 			}
 		case checker.StatusError:
 			status = "could not be checked: " + r.Reason
 			if annotate {
-				fmt.Fprint(w, annotation("error", resultName(r)+" could not be checked", r.Reason))
+				_, _ = fmt.Fprint(w, annotation("error", resultName(r)+" could not be checked", r.Reason))
 			}
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", cell(resultName(r)), cell(r.Current), cell(r.Latest), cell(status))
@@ -135,7 +135,7 @@ func reportSyncToGitHub(w io.Writer, outcomes []app.Outcome, annotate bool) erro
 			if o.Err != nil {
 				outcome += ": " + o.Err.Error()
 				if annotate {
-					fmt.Fprint(w, annotation("error", o.Pack+" did not sync", o.Err.Error()))
+					_, _ = fmt.Fprint(w, annotation("error", o.Pack+" did not sync", o.Err.Error()))
 				}
 			}
 		case o.Status == app.StatusSynced:

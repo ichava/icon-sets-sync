@@ -68,7 +68,11 @@ func fakePack(t *testing.T) string {
 			{"add", "-A"},
 			{"-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "seed"},
 		} {
-			if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+			// The developer's global config (hooks, signing, identity guards) must not
+			// decide whether a throwaway fixture repository can commit, as in gitIn.
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("git %v: %v\n%s", args, err, out)
 			}
 		}

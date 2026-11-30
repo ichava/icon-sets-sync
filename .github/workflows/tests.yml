@@ -57,6 +57,19 @@ jobs:
       - name: go vet
         run: go -C src vet ./...
 
+      # The whole tree, no baseline: the issues `--new-from-rev=main` used to
+      # excuse were fixed on 2026-11-30. The version matches the one the Makefile
+      # documents; Dependabot advances the action pin.
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@d583c34f0599d37dbac4a198b9c83201be380893 # v9.3.0
+        with:
+          version: v2.15.0
+          working-directory: src
+          args: --max-issues-per-linter=0 --max-same-issues=0
+
+      - name: govulncheck
+        run: make vuln
+
       - name: go test
         run: go -C src test -count=1 ./...
 

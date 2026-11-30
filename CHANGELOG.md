@@ -4,6 +4,10 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Added
+
+- A sync that moves a pack to a new upstream version now warns when the pack's prose still names the old one: Markdown at the pack root and under `docs/`, and `package.description` in the version file (`CHANGELOG.md` is skipped). The sync stamps version keys only, so icon-sets-lucide#6 kept 1.68.0 in four places after moving to 1.72.0. The warning lists the files, and the run records them in the `version_stamp_stale_prose` metric.
+
 ### Fixed
 
 - **A directory or file path saved from the Settings page with `~` now works at run time.** The form checked `~/packs` against the expanded path but saved it as typed, and the loader expands `~` only in list settings, so `workspace`, `config_dir`, `private_config_dir`, `npm_path` and the TLS files were read as the relative path `./~/packs`. The save now writes the absolute path it checked.
@@ -13,6 +17,16 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 - **A run that stops for review puts the checkout back.** When a kept commit no longer applied, or the push was refused, the pack checkout was left on the sync branch with the new sync commit, so the next run found nothing to do. It now returns to the branch it started on.
 - **Replaying kept commits works with git older than 2.45.** `cherry-pick --empty=drop` needs git 2.45, and Apple's git is 2.39, so every kept commit failed as "does not apply" there. An emptied pick is now kept and then dropped.
 - **A YAML global config is read-only on the Settings page,** with a pointer to the config editor, instead of offering Save buttons that were all refused. Two saves at the same moment retry once instead of failing with "the file changed on disk after it was opened".
+- **`webhooks list` no longer shows an endpoint as "on" when its state cannot be read.** `webhooks.Disabled` dropped the error from loading the state file, so a file with the wrong permissions or bad JSON read as "never disabled". It now returns the error, and `webhooks list` reports it; a missing file still means nothing was disabled. `TestDisabledReportsAnUnreadableStateFile` covers both.
+- **The web tests generate their launch token** instead of holding the literal `test-launch-token`, so secret scanning has nothing to report.
+- **The dry-run tests no longer depend on the developer's global git config.** `fakePack` committed its fixture with the global hooks and identity guards in force, so a machine whose pre-commit hook refuses a repository with no remote failed five tests; it now runs git with `GIT_CONFIG_GLOBAL=/dev/null`, as `gitIn` already did.
+- **golangci-lint runs on the whole tree, locally and in CI.** The 21 older issues `make lint` skipped with `--new-from-rev=main` are fixed: unchecked `Close` and `Fprint` results, two `WriteString(fmt.Sprintf(…))`, and `ui`'s `noInput`, which `Init` stored and never read (it now decides `Interactive()`, as `c.NoInput` did). The baseline is gone, because it only grew (19 on 2026-11-04, 21 four weeks later), and the Go job in `tests.yml` runs golangci-lint v2.15.0 with no caps. A planted unchecked `Close` fails `make lint`.
+- **`make vuln` runs govulncheck where Go's TLS cannot**, and CI runs it too. Go on macOS verifies TLS through the system's Security framework, so a sandboxed shell got `x509: OSStatus -26276` from vuln.go.dev whatever `SSL_CERT_FILE` said. The target fetches the database with `curl` and scans it offline (`-db file://`), with govulncheck pinned to v1.9.0.
+
+### Security
+
+- **The toolchain is go1.26.11** (`toolchain` in `src/go.mod`; the language floor stays 1.26.0), the patch release that fixes GO-2026-6859, an HTTP/1 server crash from a `MaxBytesReader` header race in `net/http`. CI built with go1.26.0, so the new govulncheck step reported it on this pull request.
+- **`golang.org/x/sys` v0.41.0 → v0.44.0** (indirect), the release that fixes GO-2026-5024. `make vuln` reported it in a required module the code does not call; it now reports no vulnerabilities at all.
 
 ## [0.1.3] - 2026-11-24
 
