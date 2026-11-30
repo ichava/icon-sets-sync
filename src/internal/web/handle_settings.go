@@ -42,6 +42,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // save is validated, atomic, refused on a concurrent change and kept in the
 // history like an editor save.
 func (s *Server) handlePackagesDirsSave(w http.ResponseWriter, r *http.Request) {
+	// Parsed here, not left to the CSRF check, which reads the form only
+	// when the token is not in a header.
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	var dirs []string
 	for _, d := range r.PostForm["dir"] {
 		if d = strings.TrimSpace(d); d != "" {

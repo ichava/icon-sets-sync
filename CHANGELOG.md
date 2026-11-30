@@ -4,6 +4,12 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Fixed
+
+- **A directory or file path saved from the Settings page with `~` now works at run time.** The form checked `~/packs` against the expanded path but saved it as typed, and the loader expands `~` only in list settings, so `workspace`, `config_dir`, `private_config_dir`, `npm_path` and the TLS files were read as the relative path `./~/packs`. The save now writes the absolute path it checked.
+- **The live setting check on a read-only server no longer looks paths up on disk.** It still validates every value, but no longer tells a session whether a path exists, is a directory or is executable.
+- **The packages-dirs save parses its own form.** It relied on the CSRF check having parsed the body, which that check does only when the token is in the form, not in a header.
+
 ## [0.1.3] - 2026-11-24
 
 ### Changed

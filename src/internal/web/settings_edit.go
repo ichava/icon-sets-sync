@@ -87,6 +87,13 @@ const maxSettingLen = 4096
 // the global config stores, refusing what the loader would refuse and what
 // the form checks above catch. note is a warning that does not refuse.
 func parseSetting(k settings.Key, raw []string) (value any, note string, err error) {
+	return parseSettingWith(k, raw, true)
+}
+
+// parseSettingWith is parseSetting, with disk false skipping every lookup on
+// disk (whether a path exists, is a directory or is executable): a read-only
+// server's live check, which must not let a session probe the filesystem.
+func parseSettingWith(k settings.Key, raw []string, disk bool) (value any, note string, err error) {
 	for _, v := range raw {
 		if len(v) > maxSettingLen {
 			return nil, "", fmt.Errorf("is longer than %d characters", maxSettingLen)
@@ -140,7 +147,7 @@ func parseSetting(k settings.Key, raw []string) (value any, note string, err err
 		if len(items) == 0 {
 			return nil, "", errors.New("is empty; use Reset to remove it from the global config")
 		}
-		if k.Paths {
+		if k.Paths && disk {
 			var missing []string
 			for _, it := range items {
 				if !isDir(expandHome(it)) {
@@ -181,12 +188,16 @@ func parseSetting(k settings.Key, raw []string) (value any, note string, err err
 		if !filepath.IsAbs(p) || strings.Contains(p, "..") {
 			return nil, "", fmt.Errorf("%q is not an absolute path (start with / or ~, no ..)", s)
 		}
-		info, err := os.Stat(p)
-		if err != nil {
-			return nil, "", fmt.Errorf("%s does not exist", s)
-		}
-		if !info.IsDir() {
-			return nil, "", fmt.Errorf("%s is not a directory", s)
+		// Saved expanded: the loader expands ~ only in list settings.
+		s = p
+		if disk {
+			info, err := os.Stat(p)
+			if err != nil {
+				return nil, "", fmt.Errorf("%s does not exist", s)
+			}
+			if !info.IsDir() {
+				return nil, "", fmt.Errorf("%s is not a directory", s)
+			}
 		}
 	case "pem":
 		// Only a clean absolute path, with no "..", is looked up on disk.
@@ -194,12 +205,16 @@ func parseSetting(k settings.Key, raw []string) (value any, note string, err err
 		if !filepath.IsAbs(p) || strings.Contains(p, "..") {
 			return nil, "", fmt.Errorf("%q is not an absolute path (start with / or ~, no ..)", s)
 		}
-		info, err := os.Stat(p)
-		if err != nil {
-			return nil, "", fmt.Errorf("%s does not exist", s)
-		}
-		if info.IsDir() {
-			return nil, "", fmt.Errorf("%s is a directory, not a PEM file", s)
+		// Saved expanded: the loader expands ~ only in list settings.
+		s = p
+		if disk {
+			info, err := os.Stat(p)
+			if err != nil {
+				return nil, "", fmt.Errorf("%s does not exist", s)
+			}
+			if info.IsDir() {
+				return nil, "", fmt.Errorf("%s is a directory, not a PEM file", s)
+			}
 		}
 	case "file":
 		// Only a clean absolute path, with no "..", is looked up on disk.
@@ -207,15 +222,19 @@ func parseSetting(k settings.Key, raw []string) (value any, note string, err err
 		if !filepath.IsAbs(p) || strings.Contains(p, "..") {
 			return nil, "", fmt.Errorf("%q is not an absolute path (start with / or ~, no ..)", s)
 		}
-		info, err := os.Stat(p)
-		if err != nil {
-			return nil, "", fmt.Errorf("%s does not exist", s)
-		}
-		if info.IsDir() {
-			return nil, "", fmt.Errorf("%s is a directory, not the npm executable", s)
-		}
-		if info.Mode().Perm()&0o111 == 0 {
-			return nil, "", fmt.Errorf("%s is not executable", s)
+		// Saved expanded: the loader expands ~ only in list settings.
+		s = p
+		if disk {
+			info, err := os.Stat(p)
+			if err != nil {
+				return nil, "", fmt.Errorf("%s does not exist", s)
+			}
+			if info.IsDir() {
+				return nil, "", fmt.Errorf("%s is a directory, not the npm executable", s)
+			}
+			if info.Mode().Perm()&0o111 == 0 {
+				return nil, "", fmt.Errorf("%s is not executable", s)
+			}
 		}
 	}
 	switch k.Name {
@@ -295,7 +314,7 @@ func (s *Server) handleSettingCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"ok": true}
-	value, note, err := parseSetting(k, r.PostForm["value"])
+	value, note, err := parseSettingWith(k, r.PostForm["value"], !s.opts.ReadOnly)
 	if err != nil {
 		out["ok"], out["error"] = false, k.Name+" "+err.Error()
 	} else {
