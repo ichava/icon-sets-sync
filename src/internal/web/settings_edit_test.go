@@ -2,6 +2,9 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -9,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ichava/icon-sets-sync/src/internal/app"
 	"github.com/ichava/icon-sets-sync/src/internal/core/settings"
 )
 
@@ -220,4 +224,125 @@ func TestSettingsPageOffersAControlPerKind(t *testing.T) {
 			t.Errorf("settings page lacks %q", want)
 		}
 	}
+}
+
+// A path typed with ~ is saved expanded: the loader expands ~ only in list
+// settings, so a stored "~/x" would be read as the relative path ./~/x.
+func TestParseSettingSavesTildePathsExpanded(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "packs")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	typed := "~/packs"
+	got, _, err := parseSetting(key(t, "workspace"), []string{typed})
+	if err != nil || got != dir {
+		t.Fatalf("workspace %q = %#v, %v; want %q", typed, got, err, dir)
+	}
+}
+
+// On a read-only server the live check validates the value but looks nothing
+// up on disk, so a session cannot use it to probe the host's filesystem.
+func TestReadOnlySettingCheckDoesNotProbeTheDisk(t *testing.T) {
+	s, _ := newTestServer(t, func(o *Options) { o.ReadOnly = true })
+	c := signIn(t, s)
+	exists := t.TempDir()
+	gone := filepath.Join(exists, "gone")
+	a := c.postJSON("/settings/value/workspace/check", url.Values{"value": {exists}}).Body.String()
+	b := c.postJSON("/settings/value/workspace/check", url.Values{"value": {gone}}).Body.String()
+	if !strings.Contains(a, `"ok":true`) || !strings.Contains(b, `"ok":true`) {
+		t.Fatalf("read-only check answered differently for a present and a missing path:\n%s\n%s", a, b)
+	}
+	if bad := c.postJSON("/settings/value/workspace/check", url.Values{"value": {"relative/dir"}}).Body.String(); !strings.Contains(bad, "not an absolute path") {
+		t.Errorf("read-only check stopped validating the value: %s", bad)
+	}
+}
+
+// The packages-dirs save reads its own form, whatever carried the CSRF token.
+func TestPackagesDirsSaveParsesItsForm(t *testing.T) {
+	s, eng := newTestServer(t)
+	t.Cleanup(func() { app.SetPackagesDirs(nil) })
+	c := signIn(t, s)
+	dir := t.TempDir()
+	// The token goes in the header, so nothing parses the body before the
+	// handler does.
+	r := httptest.NewRequest(http.MethodPost, "http://"+testHost+"/settings/packages-dirs", strings.NewReader(url.Values{"dir": {dir}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set(csrfHeader, c.csrf)
+	r.Header.Set("Origin", "http://"+testHost)
+	r.AddCookie(c.cookie)
+	if resp := do(s, r); resp.Code != 303 {
+		t.Fatalf("POST = %d:\n%s", resp.Code, resp.Body.String())
+	}
+	global := filepath.Join(eng.cfg.GlobalHome, settings.AppDir, "config.json")
+	if tree := readGlobal(t, global); !reflect.DeepEqual(tree["packages_dirs"], []any{dir}) {
+		t.Fatalf("global config = %v", tree)
+	}
+}
+
+// A YAML global config cannot be saved from the page without losing its
+// comments, so the page shows the values and points at the editor instead of
+// offering Save buttons that would all be refused.
+func TestSettingsPageOffersNoSaveForAYAMLGlobalConfig(t *testing.T) {
+	s, _ := newTestServer(t, func(o *Options) { o.Engine = yamlGlobal{o.Engine.(*fakeEngine)} })
+	body := signIn(t, s).get("/settings").Body.String()
+	if !strings.Contains(body, `data-role="global-yaml"`) {
+		t.Error("the page does not say the YAML global config is edited in the editor")
+	}
+	for _, bad := range []string{`action="/settings/value/`, "data-list-add", "data-list-remove", "Save to the global config", "writes it to the global config"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("a YAML global config still offers %q", bad)
+		}
+	}
+}
+
+// conflictOnce is a config store whose first write loses a race.
+type conflictOnce struct {
+	ConfigStore
+	writes int
+}
+
+func (c *conflictOnce) WriteConfig(name string, data []byte, base string) error {
+	c.writes++
+	if c.writes == 1 {
+		return ErrConflict
+	}
+	return c.ConfigStore.WriteConfig(name, data, base)
+}
+
+// Two saves at once: the one that lost the race reads the file again and
+// applies its key on top, rather than failing.
+func TestSaveGlobalSettingRetriesAConflictOnce(t *testing.T) {
+	_, eng := newTestServer(t)
+	store := &conflictOnce{ConfigStore: eng}
+	if err := SaveGlobalSetting(store, "git.base", "develop"); err != nil {
+		t.Fatalf("save after one conflict = %v", err)
+	}
+	if store.writes != 2 {
+		t.Errorf("writes = %d, want a single retry", store.writes)
+	}
+	always := &alwaysConflict{ConfigStore: eng}
+	if err := SaveGlobalSetting(always, "git.base", "main"); !errors.Is(err, ErrConflict) || always.writes != 2 {
+		t.Errorf("a store that always conflicts: err = %v after %d writes, want ErrConflict after 2", err, always.writes)
+	}
+}
+
+type alwaysConflict struct {
+	ConfigStore
+	writes int
+}
+
+func (c *alwaysConflict) WriteConfig(string, []byte, string) error {
+	c.writes++
+	return ErrConflict
+}
+
+// yamlGlobal is the fake engine with a YAML global config.
+type yamlGlobal struct{ *fakeEngine }
+
+func (y yamlGlobal) Settings() SettingsView {
+	v := y.fakeEngine.Settings()
+	v.Global = settings.GlobalLocation{Path: "/home/me/.config/icon-sets-sync/config.yaml", Layer: "~/.config"}
+	return v
 }

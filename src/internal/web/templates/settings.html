@@ -12,22 +12,22 @@
           <div data-list="packages-dirs">
             {{range .PackagesDirs}}
             <div class="input-group mb-2" data-list-row>
-              <input class="form-control font-monospace" name="dir" value="{{.Path}}" aria-label="Packs directory"{{if $.ReadOnly}} readonly{{end}}>
+              <input class="form-control font-monospace" name="dir" value="{{.Path}}" aria-label="Packs directory"{{if or $.ReadOnly $.Data.GlobalYAML}} readonly{{end}}>
               <span class="input-group-text">{{if .Exists}}<span class="badge badge-ok">{{icon "circle-check"}}found</span>{{else}}<span class="badge badge-bad">{{icon "alert-circle"}}missing</span>{{end}}</span>
-              {{if not $.ReadOnly}}<button type="button" class="btn btn-icon" data-list-remove aria-label="Remove {{.Path}}">{{icon "trash"}}</button>{{end}}
+              {{if not (or $.ReadOnly $.Data.GlobalYAML)}}<button type="button" class="btn btn-icon" data-list-remove aria-label="Remove {{.Path}}">{{icon "trash"}}</button>{{end}}
             </div>
             {{else}}
             <p class="text-secondary" data-list-empty>None set: packs are found through <code>workspace</code>, <code>/work</code>, or beside this checkout.</p>
             {{end}}
           </div>
-          <template data-list-template>
+          {{if not (or $.ReadOnly $.Data.GlobalYAML)}}<template data-list-template>
             <div class="input-group mb-2" data-list-row>
               <input class="form-control font-monospace" name="dir" placeholder="~/projects/ichava/packages" aria-label="Packs directory">
               <button type="button" class="btn btn-icon" data-list-remove aria-label="Remove this directory">{{icon "trash"}}</button>
             </div>
-          </template>
+          </template>{{end}}
         </div>
-        {{if not $.ReadOnly}}
+        {{if not (or $.ReadOnly $.Data.GlobalYAML)}}
         <div class="card-footer d-flex gap-2">
           <button type="button" class="btn" data-list-add="packages-dirs">{{icon "plus"}}Add a directory</button>
           <button type="submit" class="btn btn-primary ms-auto">{{icon "device-floppy"}}Save to the global config</button>
@@ -42,7 +42,8 @@
         {{if eq $sec.ID "integrations"}}
         <p class="text-secondary mb-0">The REST API, the event stream, webhooks and the MCP server. <strong>Each is off until its switch here is on</strong>, and turning one on takes effect when the server next starts. API tokens and webhook secrets never live in the global config: <code>icon-sets-sync api token create</code> and <code>icon-sets-sync webhooks add</code> make them, show them once and keep them in the state directory. See docs/tools/api.md, webhooks.md and mcp.md.</p>
         {{else}}
-        <p class="text-secondary mb-0">Highest first: flags, then <code>ICHAVA_*</code> environment, then the global config, then a pack's own <code>settings</code>, then defaults. This is <code>config print --origins</code> for the run as a whole; a pack's page shows its own layer merged in.{{if not $.ReadOnly}} <strong>Saving a value here writes it to the global config</strong>{{if $.Data.Global.Path}} (<code class="text-break">{{$.Data.Global.Path}}</code>){{end}}, kept in its history; <em>Reset</em> removes it from there, so the next layer down applies. The environment and flags belong to the process that started this server, so the page cannot change them.{{end}}</p>
+        {{if and (not $.ReadOnly) $.Data.GlobalYAML}}<div class="alert alert-info" role="status" data-role="global-yaml">{{icon "info-circle"}} The global config is YAML (<code class="text-break">{{$.Data.Global.Path}}</code>), so values are not saved from this page, which would drop its comments. Edit them in the <a href="/config/global">config editor</a>.</div>{{end}}
+        <p class="text-secondary mb-0">Highest first: flags, then <code>ICHAVA_*</code> environment, then the global config, then a pack's own <code>settings</code>, then defaults. This is <code>config print --origins</code> for the run as a whole; a pack's page shows its own layer merged in.{{if not (or $.ReadOnly $.Data.GlobalYAML)}} <strong>Saving a value here writes it to the global config</strong>{{if $.Data.Global.Path}} (<code class="text-break">{{$.Data.Global.Path}}</code>){{end}}, kept in its history; <em>Reset</em> removes it from there, so the next layer down applies. The environment and flags belong to the process that started this server, so the page cannot change them.{{end}}</p>
         {{end}}
       </div>
       <div class="list-group list-group-flush">
@@ -55,7 +56,7 @@
             {{if eq $.Data.Reset .Name}}<span class="badge badge-ok" role="status">{{icon "circle-check"}}removed from the global config</span><div hidden data-toast="success" data-toast-title="Reset {{.Name}}" data-toast-body="Removed from the global config; the next layer down applies."></div>{{end}}
           </div>
           <div class="text-secondary small mt-1" id="{{$id}}-help">{{.Help}}</div>
-          {{if $.ReadOnly}}
+          {{if or $.ReadOnly $.Data.GlobalYAML}}
           <div class="mt-2"><code class="text-break">{{orDash .Value}}</code></div>
           {{else if eq .Name "packages_dirs"}}
           <div class="mt-2"><code class="text-break">{{orDash .Value}}</code> <a class="ms-1" href="#packages-dirs">Edit in the list above</a></div>

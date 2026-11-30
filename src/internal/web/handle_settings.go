@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -25,6 +26,13 @@ type settingsData struct {
 	Field, Submitted string
 }
 
+// GlobalYAML reports whether the global config is a YAML file. A save from
+// the page rewrites the file as JSON and would drop its comments, so the
+// page offers its values read-only and points at the config editor.
+func (d settingsData) GlobalYAML() bool {
+	return d.Global.Path != "" && docfile.IsYAML(d.Global.Path)
+}
+
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	d := settingsData{
 		SettingsView: s.opts.Engine.Settings(),
@@ -42,6 +50,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // save is validated, atomic, refused on a concurrent change and kept in the
 // history like an editor save.
 func (s *Server) handlePackagesDirsSave(w http.ResponseWriter, r *http.Request) {
+	// Parsed here, not left to the CSRF check, which reads the form only
+	// when the token is not in a header.
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	var dirs []string
 	for _, d := range r.PostForm["dir"] {
 		if d = strings.TrimSpace(d); d != "" {
@@ -91,6 +105,17 @@ type ConfigStore interface {
 // the key's aliases. The web UI, the API, the MCP server and the webhooks
 // command all save a setting through it.
 func SaveGlobalSetting(eng ConfigStore, key string, value any) error {
+	// One key changes, so a save that lost a race to another save reads the
+	// file again and applies its key on top, once, rather than failing with
+	// "the file changed on disk after it was opened".
+	err := saveGlobalSettingOnce(eng, key, value)
+	if errors.Is(err, ErrConflict) {
+		err = saveGlobalSettingOnce(eng, key, value)
+	}
+	return err
+}
+
+func saveGlobalSettingOnce(eng ConfigStore, key string, value any) error {
 	doc, err := eng.ReadConfig(GlobalName)
 	if err != nil {
 		return err

@@ -636,6 +636,8 @@ environment and flags belong to the process that started the server, so the page
 and when one of them sets a key the page says so beside it: a saved value applies only where that
 variable or flag is unset.
 
+A YAML global config is shown read-only on the Settings page, with a pointer to the config editor: a save rewrites the file as JSON, which would drop its comments. When two saves collide, the second reads the file again and applies its one key on top, once.
+
 Each value is checked as it is typed, by the same code that checks the save (`POST
 /settings/value/<name>/check`, which writes nothing and works on a read-only server), so the page
 refuses exactly what the server would. On top of the loader's own rules, the form refuses a directory
