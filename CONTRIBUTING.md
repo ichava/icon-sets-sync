@@ -9,7 +9,9 @@ go -C src test -count=1 ./...
 ```
 
 Or `make test` and `make lint`, which run the same with your Go toolchain (`make lint` adds
-golangci-lint when it is installed, for issues new since `main`). The module lives in `src/`, so
+golangci-lint when it is installed, over the whole tree, as CI does). `make vuln` runs govulncheck
+against a vuln.go.dev snapshot it fetches with `curl`, so it works where Go cannot reach the macOS
+trust store (`x509: OSStatus -26276`, for example inside a sandbox). The module lives in `src/`, so
 every `go` command names it with `-C src`: a bare `go test ./...` at the root finds no packages and
 passes.
 
