@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -23,6 +24,13 @@ type settingsData struct {
 	// Field is the setting a refused save was for, and Submitted what was
 	// typed, kept so the person does not lose it.
 	Field, Submitted string
+}
+
+// GlobalYAML reports whether the global config is a YAML file. A save from
+// the page rewrites the file as JSON and would drop its comments, so the
+// page offers its values read-only and points at the config editor.
+func (d settingsData) GlobalYAML() bool {
+	return d.Global.Path != "" && docfile.IsYAML(d.Global.Path)
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +105,17 @@ type ConfigStore interface {
 // the key's aliases. The web UI, the API, the MCP server and the webhooks
 // command all save a setting through it.
 func SaveGlobalSetting(eng ConfigStore, key string, value any) error {
+	// One key changes, so a save that lost a race to another save reads the
+	// file again and applies its key on top, once, rather than failing with
+	// "the file changed on disk after it was opened".
+	err := saveGlobalSettingOnce(eng, key, value)
+	if errors.Is(err, ErrConflict) {
+		err = saveGlobalSettingOnce(eng, key, value)
+	}
+	return err
+}
+
+func saveGlobalSettingOnce(eng ConfigStore, key string, value any) error {
 	doc, err := eng.ReadConfig(GlobalName)
 	if err != nil {
 		return err
