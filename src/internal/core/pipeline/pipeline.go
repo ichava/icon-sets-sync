@@ -93,6 +93,12 @@ const (
 	// Present and empty means it looked and found none.
 	KeyLicenceFiles = "licence_files"
 
+	// KeyRetainedIcons is the newline-separated names (relative to the set,
+	// without ".svg") that KeepRetired kept because the release no longer ships
+	// them, for the sink that records them in the pack. Absent means the set
+	// keeps nothing (drop_retired).
+	KeyRetainedIcons = "retained_icons"
+
 	// KeyUpstreamRoot is the root of the fetched tree as the source left it,
 	// recorded by FindLicences before anything narrows it, so a stage reading
 	// an upstream data file (Exclude's metadata) still finds it.

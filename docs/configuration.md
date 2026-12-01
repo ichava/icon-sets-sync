@@ -438,10 +438,19 @@ Each set in the set manifest names its upstream (`package`, `version`, and `path
 | `root_stroke` | a set | adds `stroke="currentColor"` to each root that has no `stroke`, after `root_fill` and in the same position. ikonate needs it: upstream leaves fill and stroke to a stylesheet, so without `root_fill: "none"` and this its icons render black or invisible |
 | `recolor` | a set | a list of hard-coded colours (`"#555"`, `"black"`) that become `currentColor` wherever an icon uses them as a fill or a stroke: `fill` and `stroke` attributes, and declarations in a `style` attribute or a `<style>` element. Matched without regard to case; a colour not listed (a white highlight, a brand colour) stays |
 | `slugify` | a set | renames upstream files to slugs: zondicons' `bookmark copy 2.svg` is the pack's `bookmark-copy-2.svg` |
+| `drop_retired` | a set | lets a refresh remove the icons the pack ships that the set's release no longer has. Off by default: they stay, recorded in `retained.json` |
 
 On a variant with no prefix or suffix, `root_fill` covers every icon no other variant claims: teeny-icons' solid icons gain it and its `-o` outline icons do not.
 
 A set whose upstream ships a file name containing whitespace fails its sync and names the files, unless the set has `slugify`. Without that check, `bookmark copy 2.svg` would land beside the pack's `bookmark-copy-2.svg` as a second icon with an id that no consumer can store.
+
+A set whose upstream ships a name core cannot resolve fails the same way: an icon name outside `[a-z0-9._-]` or a directory outside `[a-z0-9_-]`, both case-insensitive, which is core's `PathResolver` rule. Upstream renamed cryptocurrency-icons' `pac.svg` to `$pac.svg`, which would ship and never render. `slugify` on the set fixes both checks.
+
+A pack that merged icons into aliases keeps them through a refresh. The sync reads the pack's `resources/assets/svg/aliases.json` (`{"<set>/<old>": "<set>/<kept>"}`) and drops each old name upstream still ships, so it does not shadow its alias. A dropped name that upstream now draws differently from the kept icon is still dropped, and the run names it in a warning. When the release no longer ships the kept icon but still ships an alias of it (Google Material Design Icons 0.12.1 dropped 12 such icons), the alias's file takes the kept icon's place, so both names still render. When it ships neither (12 more there), the pack's own copy of the kept icon stays. Only an alias with nothing left, upstream or in the pack, stops the run, because it would point at nothing. Without this, icon-sets-bundled's first refresh brought back 2,619 of its 4,509 merged files.
+
+A refresh never removes an icon the pack ships as a side effect. When a set's release no longer has an icon, the pack's own copy stays, and `resources/assets/svg/retained.json` records it as `{"<set>/<name>": {"dropped_in": "<package>@<version>"}}`, keeping the release that first dropped it. An icon upstream ships again leaves the record. To remove a set's retired icons on purpose, set `"drop_retired": true` on the set; its entries then leave the record. icon-sets-bundled's pins lack 262 shipped icons (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others), and the owner chose to keep them, and to keep that the default (2026-12-01).
+
+Every set then runs `NoSilentLoss`, the check behind both rules: the run fails, naming the icons, if the refreshed tree would lose an icon the pack ships (unless the set has `drop_retired`) or hold a name the pack aliased. A later change that broke either rule fails the sync instead of shipping the loss.
 
 A dry run of a pack with several sets reports the whole pack's counts: `59,071 SVGs across 35 sets, 2,703 added, 291 removed, 26,200 changed`.
 

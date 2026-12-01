@@ -4,6 +4,16 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Added
+
+- **A refresh keeps the icons a pack ships that the upstream release no longer has, by default** (owner, 2026-12-01: "keep them and fix all issues permanently"). The pack's own copy stays, and `resources/assets/svg/retained.json` records each one with the release that dropped it (`{"<set>/<name>": {"dropped_in": "<package>@<version>"}}`). A set's `"drop_retired": true` is the only way a refresh removes them. icon-sets-bundled's pins lack 262 icons it ships (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others). `TestKeepRetired*`, `TestRetainedIcons*` and `TestManifestPackKeepsRetiredIconsUnlessASetSaysDrop` cover it.
+- **`NoSilentLoss` fails a refresh that would lose a shipped icon or bring back an aliased name**, whatever ran before it, unless the set has `drop_retired`. `TestNoSilentLossRefusesADroppedIconOrAReturnedAlias` covers it.
+
+### Fixed
+
+- **A manifest-pack refresh keeps the pack's aliases.** icon-sets-bundled merged 4,509 icons into aliases (`resources/assets/svg/aliases.json`), and its first refresh brought 2,619 of them back as files, each shadowing its alias. Each set now runs `KeepAliases`, which drops the old names the pack aliased. A name upstream now draws differently is still dropped and named in a warning, where the release no longer ships the kept icon, an alias's file takes its place (12 Google Material icons at 0.12.1), where it retired both the pack's copy stays (12 more), and only an alias with nothing left anywhere stops the run. `TestKeepAliasesDropsTheFilesThePackReplaced`, `TestKeepAliasesPromotesAnAliasWhoseKeptIconIsGone`, `TestKeepAliasesKeepsThePacksCopyWhenUpstreamRetiredBoth`, `TestKeepAliasesRefusesAnAliasWithNothingLeft` and `TestManifestPackKeepsThePacksAliases` cover it.
+- **Upstream names core cannot resolve no longer reach a pack.** Upstream renamed cryptocurrency-icons' `pac.svg` to `$pac.svg`, which would ship and never render. Every manifest-pack set now runs `AddressableNames`, which checks names and directories against core's `PathResolver` rule and fails naming the files; `"slugify": true` on the set fixes it. `TestAddressableNamesRefusesWhatCoreCannotResolve` covers it.
+
 ## [0.1.4] - 2026-12-01
 
 ### Added

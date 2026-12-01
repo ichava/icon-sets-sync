@@ -1,8 +1,13 @@
 package recipes
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ichava/icon-sets-sync/src/internal/core/config"
 	"github.com/ichava/icon-sets-sync/src/internal/core/manifestpack"
@@ -42,7 +47,12 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 
 	filesRoot := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "files")
 	licencesRoot := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "licenses")
+	retainedPath := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "retained.json")
 	cfg := packConfig(pack)
+	aliases, err := loadAliases(filepath.Join(pack.PackRoot, "resources", "assets", "svg", "aliases.json"))
+	if err != nil {
+		return nil, err
+	}
 
 	var pipelines []*pipeline.Pipeline
 	for _, name := range manifest.SetNames() {
@@ -95,6 +105,20 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		// A name with a space would reach the pack as an id nothing can
 		// store; the set needs "slugify" instead.
 		p.Transform(transforms.NoSpacedNames{Hint: fmt.Sprintf(`set "slugify": true on %q in the set manifest`, name)})
+		p.Transform(transforms.AddressableNames{Hint: fmt.Sprintf(`set "slugify": true on %q in the set manifest`, name)})
+		// The names the pack merged into another icon. Upstream still ships
+		// them, so without this a refresh brings every merged duplicate back.
+		if a := aliases[name]; len(a) > 0 {
+			p.Transform(transforms.KeepAliases{Aliases: a, Current: filepath.Join(filesRoot, name)})
+		}
+		// Icons the pack ships that this release no longer has stay, unless the
+		// set says drop_retired. After the aliases, so a merged name is not
+		// copied back; then the check that nothing is lost either way.
+		current := filepath.Join(filesRoot, name)
+		if !src.DropRetired {
+			p.Transform(transforms.KeepRetired{Current: current})
+		}
+		p.Transform(transforms.NoSilentLoss{Current: current, Aliases: aliases[name], AllowDrop: src.DropRetired})
 
 		// Report, do not enforce. This pack has never been sanitised: its
 		// icons keep comments the policy strips, and every fontawesome file
@@ -120,6 +144,8 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		// The set's own licence text, beside its icons and under the same
 		// name, so files/<set> and licenses/<set> always pair up.
 		p.Sink(sinks.LicenceTexts{Root: filepath.Join(licencesRoot, name), Set: name, MissingReason: src.LicenceMissing})
+		// What the refresh kept, and from which release, recorded in the pack.
+		p.Sink(sinks.RetainedIcons{Path: retainedPath, Set: name, Upstream: src.Package + "@" + version})
 
 		pipelines = append(pipelines, p)
 	}
@@ -179,4 +205,34 @@ func rootFills(src manifestpack.SetSource) []transforms.RootFill {
 		out = append(out, rf)
 	}
 	return out
+}
+
+// loadAliases reads the pack's aliases.json ({"<set>/<old>": "<set>/<kept>"}) and
+// groups it by set, each name relative to the set's root. A pack without the
+// file has no aliases.
+func loadAliases(path string) (map[string]map[string]string, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var flat map[string]string
+	if err := json.Unmarshal(data, &flat); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	bySet := map[string]map[string]string{}
+	for old, kept := range flat {
+		set, oldRel, ok := strings.Cut(old, "/")
+		keptSet, keptRel, ok2 := strings.Cut(kept, "/")
+		if !ok || !ok2 || set != keptSet || oldRel == "" || keptRel == "" {
+			return nil, fmt.Errorf("%s: alias %q -> %q must name an icon in the same set", path, old, kept)
+		}
+		if bySet[set] == nil {
+			bySet[set] = map[string]string{}
+		}
+		bySet[set][oldRel] = keptRel
+	}
+	return bySet, nil
 }

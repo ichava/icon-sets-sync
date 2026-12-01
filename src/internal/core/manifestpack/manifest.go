@@ -122,6 +122,12 @@ type SetSource struct {
 	// gap visible in the manifest instead of hidden in a skipped stage, and
 	// lets the other sets refresh while it is resolved by hand.
 	LicenceMissing string `json:"licence_missing,omitempty"`
+
+	// DropRetired lets a refresh remove the icons the pack ships that this
+	// set's release no longer has. Off, the default, they stay, recorded in
+	// the pack's retained.json with the release that dropped them, so no
+	// refresh removes an icon as a side effect (owner, 2026-12-01).
+	DropRetired bool `json:"drop_retired,omitempty"`
 }
 
 // ManifestPath is the conventional location beside a pack config: the
