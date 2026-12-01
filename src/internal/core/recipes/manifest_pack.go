@@ -74,6 +74,18 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 			p.Transform(transforms.SubsetTo{Subdir: src.Path})
 		}
 
+		if src.Slugify {
+			p.Transform(transforms.Slugify{})
+		}
+		// A name with a space would reach the pack as an id nothing can
+		// store; the set needs "slugify" instead.
+		p.Transform(transforms.NoSpacedNames{Hint: fmt.Sprintf(`set "slugify": true on %q in the set manifest`, name)})
+
+		// The fill the pack gives the set, which upstream does not ship.
+		for _, rf := range rootFills(src) {
+			p.Transform(rf)
+		}
+
 		// Report, do not enforce. This pack has never been sanitised: its
 		// icons keep comments the policy strips, and every fontawesome file
 		// sampled changes under it. Enforcing here would turn a refresh into a
@@ -130,6 +142,31 @@ func flattenVariants(in []manifestpack.Variant) []transforms.Variant {
 	out := make([]transforms.Variant, len(in))
 	for i, v := range in {
 		out[i] = transforms.Variant{Subdir: v.Path, Prefix: v.Prefix, Suffix: v.Suffix}
+	}
+	return out
+}
+
+// rootFills turns the manifest's root_fill settings into transforms: one for
+// the whole set, or one per variant that asks for it.
+func rootFills(src manifestpack.SetSource) []transforms.RootFill {
+	if src.RootFill != "" {
+		return []transforms.RootFill{{Value: src.RootFill, First: src.RootFillPosition == "first"}}
+	}
+	var out []transforms.RootFill
+	for i, v := range src.Variants {
+		if v.RootFill == "" {
+			continue
+		}
+		rf := transforms.RootFill{Value: v.RootFill, First: v.RootFillPosition == "first", Prefix: v.Prefix, Suffix: v.Suffix}
+		if v.Prefix == "" && v.Suffix == "" {
+			// The unmarked variant: every icon no other variant claims.
+			for j, other := range src.Variants {
+				if j != i {
+					rf.Except = append(rf.Except, transforms.Variant{Prefix: other.Prefix, Suffix: other.Suffix})
+				}
+			}
+		}
+		out = append(out, rf)
 	}
 	return out
 }

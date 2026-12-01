@@ -226,7 +226,7 @@ func TestManifestPackBuildsOnePipelinePerSet(t *testing.T) {
 	}
 
 	names := stageNames(built[0])
-	want := "NpmTarball,FindLicences,SubsetTo,Sanitise,Filesystem,LicenceTexts"
+	want := "NpmTarball,FindLicences,SubsetTo,NoSpacedNames,Sanitise,Filesystem,LicenceTexts"
 	if strings.Join(names, ",") != want {
 		t.Errorf("stages = %v, want %s", names, want)
 	}

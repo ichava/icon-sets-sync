@@ -451,6 +451,15 @@ func RunRecipe(ctx context.Context, pack *config.PackConfig, version string, opt
 			return result, nil
 		}
 	}
+	// A pack built from several pipelines (one per set) reports the whole
+	// pack's counts, not the last set's: the headline used to read "297 SVGs,
+	// 18 added, 2 removed" for a dry run that would change 38,206 files.
+	if total, ok := totalFilesystem(all); ok {
+		if last.Metrics == nil {
+			last.Metrics = map[string]any{}
+		}
+		last.Metrics["filesystem"] = total
+	}
 	if reviews := collectReviews(all); len(reviews) > 0 {
 		if last.Metrics == nil {
 			last.Metrics = map[string]any{}
@@ -458,6 +467,48 @@ func RunRecipe(ctx context.Context, pack *config.PackConfig, version string, opt
 		last.Metrics["reviews"] = reviews
 	}
 	return last, nil
+}
+
+// totalFilesystem sums the Filesystem sink's counts across the pipelines of
+// one pack. It answers only when two or more pipelines recorded them, so a
+// single-pipeline pack keeps its own metric untouched.
+func totalFilesystem(results []pipeline.Result) (map[string]any, bool) {
+	keys := []string{"would_write", "copied", "added", "removed", "changed"}
+	sum := map[string]int{}
+	n, dry := 0, false
+	for _, r := range results {
+		fs, ok := r.Metrics["filesystem"].(map[string]any)
+		if !ok {
+			continue
+		}
+		n++
+		for _, k := range keys {
+			sum[k] += metricCount(fs[k])
+		}
+		if d, _ := fs["dry_run"].(bool); d {
+			dry = true
+		}
+	}
+	if n < 2 {
+		return nil, false
+	}
+	out := map[string]any{"dry_run": dry, "sets": n}
+	for _, k := range keys {
+		out[k] = sum[k]
+	}
+	return out, true
+}
+
+func metricCount(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	}
+	return 0
 }
 
 // collectReviews gathers the dry-run review each pipeline recorded, in order.

@@ -59,3 +59,27 @@ func TestAKeptCommitThatNoLongerAppliesIsAReview(t *testing.T) {
 		t.Fatalf("%+v", rs)
 	}
 }
+
+// A pack of several sets reports the pack's counts, not the last set's.
+func TestTotalFilesystemSumsEverySet(t *testing.T) {
+	fs := func(w, a, r, c int) pipeline.Result {
+		return pipeline.Result{Success: true, Metrics: map[string]any{"filesystem": map[string]any{
+			"dry_run": true, "would_write": w, "added": a, "removed": r, "changed": float64(c),
+		}}}
+	}
+	commit := pipeline.Result{Success: true, Metrics: map[string]any{}}
+	total, ok := totalFilesystem([]pipeline.Result{fs(100, 1, 2, 3), fs(297, 18, 2, 279), commit})
+	if !ok {
+		t.Fatal("no total for two sets")
+	}
+	if total["would_write"] != 397 || total["added"] != 19 || total["removed"] != 4 || total["changed"] != 282 || total["sets"] != 2 || total["dry_run"] != true {
+		t.Errorf("total = %v", total)
+	}
+	got := pipeline.Result{Success: true, Metrics: map[string]any{"filesystem": total}}.Headline()
+	if !strings.Contains(got, "397 SVGs across 2 sets") || !strings.Contains(got, "282 changed") {
+		t.Errorf("headline = %q", got)
+	}
+	if _, ok := totalFilesystem([]pipeline.Result{fs(1, 0, 0, 0), commit}); ok {
+		t.Error("a single-set pack must keep its own metric")
+	}
+}

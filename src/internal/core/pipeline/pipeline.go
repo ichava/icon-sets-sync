@@ -286,10 +286,14 @@ func (r Result) Headline() string {
 	}
 	counts := fmt.Sprintf("%s added, %s removed, %s changed",
 		group(metricInt(fs["added"])), group(metricInt(fs["removed"])), group(metricInt(fs["changed"])))
-	if dry, _ := fs["dry_run"].(bool); dry {
-		return fmt.Sprintf("%s SVGs, %s (dry run, pack left untouched)", group(metricInt(fs["would_write"])), counts)
+	across := ""
+	if n := metricInt(fs["sets"]); n > 1 {
+		across = fmt.Sprintf(" across %s sets", group(n))
 	}
-	return fmt.Sprintf("%s SVGs written, %s", group(metricInt(fs["copied"])), counts)
+	if dry, _ := fs["dry_run"].(bool); dry {
+		return fmt.Sprintf("%s SVGs%s, %s (dry run, pack left untouched)", group(metricInt(fs["would_write"])), across, counts)
+	}
+	return fmt.Sprintf("%s SVGs written%s, %s", group(metricInt(fs["copied"])), across, counts)
 }
 
 // metricInt reads a count a sink recorded, whatever integer or float type
