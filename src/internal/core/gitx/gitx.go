@@ -113,7 +113,13 @@ type Commit struct {
 	SHA     string
 	Author  string // "Name <email>"
 	Subject string
+	// SyncTrailer is the value of the commit's Sync-Commit trailer, which
+	// the sync writes on every commit it makes ("" when there is none).
+	SyncTrailer string
 }
+
+// SyncTrailerKey is the trailer that marks a commit the sync made.
+const SyncTrailerKey = "Sync-Commit"
 
 // Short is the commit's first seven characters.
 func (c Commit) Short() string {
@@ -127,16 +133,21 @@ func (c Commit) Short() string {
 // base, oldest first.
 func (g *Git) CommitsNotIn(ctx context.Context, repo, base, tip string) ([]Commit, error) {
 	out, err := g.runner().Run(ctx, repo, nil, "git", "log", "--reverse", "--no-merges",
-		"--format=%H%x1f%an <%ae>%x1f%s", base+".."+tip)
+		"--format=%H%x1f%an <%ae>%x1f%s%x1f%(trailers:key="+SyncTrailerKey+",valueonly,separator=%x2C)%x1e", base+".."+tip)
 	if err != nil || out == "" {
 		return nil, err
 	}
 	var cs []Commit
-	for _, line := range strings.Split(out, "\n") {
-		f := strings.SplitN(line, "\x1f", 3)
-		if len(f) == 3 {
-			cs = append(cs, Commit{SHA: f[0], Author: f[1], Subject: f[2]})
+	for _, rec := range strings.Split(out, "\x1e") {
+		f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x1f", 4)
+		if len(f) < 3 {
+			continue
 		}
+		c := Commit{SHA: f[0], Author: f[1], Subject: f[2]}
+		if len(f) == 4 {
+			c.SyncTrailer = strings.TrimSpace(f[3])
+		}
+		cs = append(cs, c)
 	}
 	return cs, nil
 }
@@ -145,12 +156,29 @@ func (g *Git) CommitsNotIn(ctx context.Context, repo, base, tip string) ([]Commi
 // A commit whose change is already there is dropped rather than kept empty.
 // On a conflict the pick is aborted, so the checkout is left as it was, and
 // the error is returned.
+//
+// It keeps an emptied pick and then drops it, rather than passing
+// --empty=drop, which needs git 2.45; Apple's git is 2.39, so the flag made
+// every pick fail as "does not apply" there.
 func (g *Git) CherryPick(ctx context.Context, repo, sha string) error {
-	if _, err := g.runner().Run(ctx, repo, g.committerEnv(), "git", "cherry-pick", "--empty=drop", sha); err != nil {
+	if _, err := g.runner().Run(ctx, repo, g.committerEnv(), "git", "cherry-pick",
+		"--allow-empty", "--keep-redundant-commits", sha); err != nil {
 		_, _ = g.runner().Run(ctx, repo, nil, "git", "cherry-pick", "--abort")
 		return err
 	}
+	if _, err := g.runner().Run(ctx, repo, nil, "git", "diff", "--quiet", "HEAD~1", "HEAD"); err == nil {
+		// The pick changed nothing: drop the empty commit it left.
+		if _, err := g.runner().Run(ctx, repo, nil, "git", "reset", "--soft", "HEAD~1"); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// Checkout switches the checkout to ref (a branch name or a commit).
+func (g *Git) Checkout(ctx context.Context, repo, ref string) error {
+	_, err := g.runner().Run(ctx, repo, nil, "git", "checkout", "-q", ref)
+	return err
 }
 
 // PushBranchLease pushes branch, replacing the remote one only if it is

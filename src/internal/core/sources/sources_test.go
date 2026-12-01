@@ -59,7 +59,7 @@ func writeTarGz(t *testing.T, path string, files map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
@@ -133,7 +133,9 @@ func TestExtractZip(t *testing.T) {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	dest := filepath.Join(dir, "out")
 	if err := ExtractZip(archive, dest); err != nil {

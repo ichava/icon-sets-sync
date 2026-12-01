@@ -162,7 +162,11 @@ func newWebhooksListCommand() *cobra.Command {
 				case secrets.Has(w.Name):
 					src = "generated"
 				}
-				rows = append(rows, row{w.Name, w.URL, w.Events, src, webhooks.Disabled(dir, w.Name), w.SecretEnv})
+				disabled, err := webhooks.Disabled(dir, w.Name)
+				if err != nil {
+					return fmt.Errorf("webhook state for %s: %w", w.Name, err)
+				}
+				rows = append(rows, row{w.Name, w.URL, w.Events, src, disabled, w.SecretEnv})
 			}
 			if ui.JSONMode() {
 				if rows == nil {

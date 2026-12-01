@@ -320,7 +320,7 @@ func (m *Model) View() string {
 	case screenMenu:
 		b.WriteString(m.viewMenu())
 	case screenChecking:
-		b.WriteString(fmt.Sprintf("%s polling upstream registries%s\n", m.spin.View(), ui.Sym.Ellipsis))
+		fmt.Fprintf(&b, "%s polling upstream registries%s\n", m.spin.View(), ui.Sym.Ellipsis)
 	case screenResults:
 		b.WriteString(m.viewResults())
 	case screenPacks:
@@ -408,7 +408,7 @@ func (m *Model) viewDetail() string {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render(p.Name) + "\n\n")
 	for _, r := range rows {
-		b.WriteString(fmt.Sprintf("  %-16s %s\n", subtitleStyle.Render(r[0]), r[1]))
+		fmt.Fprintf(&b, "  %-16s %s\n", subtitleStyle.Render(r[0]), r[1])
 	}
 	return b.String()
 }

@@ -281,7 +281,7 @@ func copyFile(src, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 
 	info, err := in.Stat()
 	if err != nil {
@@ -293,7 +293,7 @@ func copyFile(src, dest string) error {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
+		_ = out.Close()
 		return err
 	}
 	return out.Close()
@@ -325,9 +325,22 @@ func (s VersionStamp) Execute(ctx *pipeline.Context) error {
 		return nil
 	}
 
+	previous := config.ReadVendoredVersion(s.Pack)
 	path, err := config.WriteVendoredVersion(s.Pack, version)
 	if err != nil {
 		return err
+	}
+	if previous != "" && previous != version {
+		// Version keys move on their own; prose that names the old version
+		// (a description, ATTRIBUTION.md, docs) needs a person.
+		stale, err := config.StaleVersionMentions(s.Pack, previous)
+		if err != nil {
+			log.Warn("version-stamp: could not check prose for the old version", "pack", s.Pack.Pack, "err", err)
+		} else if len(stale) > 0 {
+			log.Warn("version-stamp: prose still names the old version; update it by hand",
+				"pack", s.Pack.Pack, "old", previous, "new", version, "files", stale)
+			ctx.Metric("version_stamp_stale_prose", map[string]any{"old": previous, "files": stale})
+		}
 	}
 	if path == "" {
 		// Not a failure: a pack with no version file simply has nothing to
@@ -437,21 +450,41 @@ func (s GitBranch) Execute(ctx *pipeline.Context) error {
 	// request. Every commit on it that the sync did not make is replayed on
 	// top of the new sync commit instead.
 	remoteTip := g.RevParse(runCtx, repo, "refs/remotes/origin/"+branch)
-	keep, err := foreignCommits(runCtx, g, repo, remoteTip, g.RevParse(runCtx, repo, "refs/heads/"+branch))
+	keep, err := foreignCommits(runCtx, g, repo, syncSubjectPrefix(text.OrDefault(s.CommitSubject, DefaultCommitSubject)),
+		remoteTip, g.RevParse(runCtx, repo, "refs/heads/"+branch))
 	if err != nil {
 		return err
+	}
+
+	// Where the checkout started, so a run that stops after switching to the
+	// sync branch can put it back: left on the sync branch, the next run sees
+	// the pack already at the new version and does nothing.
+	startRef, _ := g.CurrentBranch(runCtx, repo)
+	if startRef == "HEAD" || startRef == "" {
+		startRef = g.RevParse(runCtx, repo, "HEAD")
+	}
+	restore := func() {
+		if startRef == "" {
+			return
+		}
+		if err := g.Checkout(runCtx, repo, startRef); err != nil {
+			log.Warn("git-branch: could not return the checkout to where it started", "ref", startRef, "error", err)
+		}
 	}
 
 	if err := g.CreateBranch(runCtx, repo, branch); err != nil {
 		return err
 	}
-	sha, err := g.CommitAll(runCtx, repo, subject, body)
+	// The trailer marks the commit as the sync's own, whatever git.author
+	// says, so a later run replaces it and keeps everything else.
+	sha, err := g.CommitAll(runCtx, repo, subject, withSyncTrailer(body))
 	if err != nil {
 		return err
 	}
 	kept := make([]string, 0, len(keep))
 	for _, c := range keep {
 		if err := g.CherryPick(runCtx, repo, c.SHA); err != nil {
+			restore()
 			return &KeptCommitError{Branch: branch, Commit: c, Err: err}
 		}
 		kept = append(kept, c.Short()+" "+c.Subject)
@@ -465,6 +498,7 @@ func (s GitBranch) Execute(ctx *pipeline.Context) error {
 	// The lease names the tip inspected above, so a commit pushed since is
 	// never overwritten: the push fails instead.
 	if err := g.PushBranchLease(runCtx, repo, branch, remoteTip); err != nil {
+		restore()
 		return err
 	}
 
@@ -493,10 +527,49 @@ func (s GitBranch) Execute(ctx *pipeline.Context) error {
 	return nil
 }
 
+// syncTrailer marks every commit the sync makes (gitx.SyncTrailerKey).
+const syncTrailer = gitx.SyncTrailerKey + ": icon-sets-sync"
+
+func withSyncTrailer(body string) string {
+	if body == "" {
+		return syncTrailer
+	}
+	return strings.TrimRight(body, "\n") + "\n\n" + syncTrailer
+}
+
+// syncSubjectPrefix is the commit subject template up to its first
+// placeholder ("chore(upstream): bump " for the default), which a commit the
+// sync made before it wrote a trailer starts with.
+func syncSubjectPrefix(subject string) string {
+	if i := strings.Index(subject, "{"); i >= 0 {
+		subject = subject[:i]
+	}
+	return subject
+}
+
+// isSyncCommit reports whether the sync made c. A commit with the trailer
+// is the sync's. One without it is the sync's only when it also carries the
+// sync's identity and a subject in the sync's form: those were made before
+// the trailer existed. Identity alone is not enough, since git.author can be
+// set to a person's own name and email.
+//
+// Deprecated path: the identity-and-subject match exists for commits made
+// before 0.1.4 and can go once no open sync branch predates it (earliest
+// removal 0.2.0).
+func isSyncCommit(c gitx.Commit, ident, subjectPrefix string) bool {
+	if c.SyncTrailer != "" {
+		return true
+	}
+	if c.Author != ident {
+		return false
+	}
+	return subjectPrefix == "" || strings.HasPrefix(c.Subject, subjectPrefix)
+}
+
 // foreignCommits lists, oldest first, the commits on the existing branch
 // (its remote tip, then any local-only ones) that are not on HEAD and were
-// not authored by the sync.
-func foreignCommits(ctx context.Context, g *gitx.Git, repo string, tips ...string) ([]gitx.Commit, error) {
+// not made by the sync (isSyncCommit).
+func foreignCommits(ctx context.Context, g *gitx.Git, repo, subjectPrefix string, tips ...string) ([]gitx.Commit, error) {
 	seen := map[string]bool{}
 	var out []gitx.Commit
 	for _, tip := range tips {
@@ -508,7 +581,7 @@ func foreignCommits(ctx context.Context, g *gitx.Git, repo string, tips ...strin
 			return nil, err
 		}
 		for _, c := range cs {
-			if seen[c.SHA] || c.Author == g.AuthorIdent() {
+			if seen[c.SHA] || isSyncCommit(c, g.AuthorIdent(), subjectPrefix) {
 				continue
 			}
 			seen[c.SHA] = true

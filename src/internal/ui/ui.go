@@ -72,7 +72,7 @@ func Init(c Config) {
 	// Interactivity keys off *stdin*, not stdout: a run whose output is piped
 	// to a file can still be driven by a person, and one whose stdin is a pipe
 	// cannot, however pretty its stdout is.
-	interactive = !c.NoInput && isTerminal(os.Stdin) && !jsonMode
+	interactive = !noInput && isTerminal(os.Stdin) && !jsonMode
 }
 
 func isTerminal(f *os.File) bool {
@@ -111,7 +111,7 @@ func Printf(format string, a ...any) {
 	if quiet {
 		return
 	}
-	fmt.Fprintf(out, format, a...)
+	_, _ = fmt.Fprintf(out, format, a...)
 }
 
 // Println writes a line to stdout unless quiet.
@@ -119,7 +119,7 @@ func Println(a ...any) {
 	if quiet {
 		return
 	}
-	fmt.Fprintln(out, a...)
+	_, _ = fmt.Fprintln(out, a...)
 }
 
 // Status writes a status line to stderr.
@@ -130,7 +130,7 @@ func Status(glyph, format string, a ...any) {
 	if quiet {
 		return
 	}
-	fmt.Fprintf(errOut, "%s %s\n", glyph, fmt.Sprintf(format, a...))
+	_, _ = fmt.Fprintf(errOut, "%s %s\n", glyph, fmt.Sprintf(format, a...))
 }
 
 // Success, Failure, Warning and Info are the four status shapes.
@@ -144,7 +144,7 @@ func Heading(s string) {
 	if quiet {
 		return
 	}
-	fmt.Fprintf(out, "\n%s\n", styleHeading.Render(s))
+	_, _ = fmt.Fprintf(out, "\n%s\n", styleHeading.Render(s))
 }
 
 // JSON writes a value as indented JSON to stdout.
