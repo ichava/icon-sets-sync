@@ -22,6 +22,13 @@ func TestAddRootFillPlacesTheAttribute(t *testing.T) {
 		{"fill-rule is not fill", `<svg fill-rule="evenodd"><path/></svg>`, `<svg fill-rule="evenodd" fill="currentColor"><path/></svg>`, false, true},
 		{"xml prolog", `<?xml version="1.0"?><svg a="b"></svg>`, `<?xml version="1.0"?><svg a="b" fill="currentColor"></svg>`, false, true},
 		{"no root", `<g/>`, `<g/>`, false, false},
+		{"gt inside a quoted value", `<svg aria-label="a > b" viewBox="0 0 1 1"><path/></svg>`, `<svg aria-label="a > b" viewBox="0 0 1 1" fill="currentColor"><path/></svg>`, false, true},
+		{"svg inside a leading comment", `<!-- <svg/> --><svg viewBox="0 0 1 1"></svg>`, `<!-- <svg/> --><svg viewBox="0 0 1 1" fill="currentColor"></svg>`, false, true},
+		{"doctype with an internal subset", `<!DOCTYPE svg [<!ENTITY a "<svg>">]><svg a="b"></svg>`, `<!DOCTYPE svg [<!ENTITY a "<svg>">]><svg a="b" fill="currentColor"></svg>`, false, true},
+		{"fill only inside a value", `<svg aria-label='fill="red"'></svg>`, `<svg aria-label='fill="red"' fill="currentColor"></svg>`, false, true},
+		{"first element is not svg", `<g><svg/></g>`, `<g><svg/></g>`, false, false},
+		{"svgx is not svg", `<svgx a="b"/>`, `<svgx a="b"/>`, false, false},
+		{"unterminated root", `<svg a="b`, `<svg a="b`, false, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

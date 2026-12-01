@@ -74,17 +74,19 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 			p.Transform(transforms.SubsetTo{Subdir: src.Path})
 		}
 
+		// The fill the pack gives the set, which upstream does not ship. It
+		// runs before Slugify, because its variant filters match the
+		// manifest's affixes as upstream spells them ("_o", "S-").
+		for _, rf := range rootFills(src) {
+			p.Transform(rf)
+		}
+
 		if src.Slugify {
 			p.Transform(transforms.Slugify{})
 		}
 		// A name with a space would reach the pack as an id nothing can
 		// store; the set needs "slugify" instead.
 		p.Transform(transforms.NoSpacedNames{Hint: fmt.Sprintf(`set "slugify": true on %q in the set manifest`, name)})
-
-		// The fill the pack gives the set, which upstream does not ship.
-		for _, rf := range rootFills(src) {
-			p.Transform(rf)
-		}
 
 		// Report, do not enforce. This pack has never been sanitised: its
 		// icons keep comments the policy strips, and every fontawesome file
