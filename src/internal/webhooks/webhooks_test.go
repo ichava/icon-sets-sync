@@ -308,7 +308,14 @@ func TestDispatcherRetriesThenDisables(t *testing.T) {
 	if recv.count() != 3 {
 		t.Fatalf("%d attempts after the backoff ran out", recv.count())
 	}
+	// The third attempt reaches the receiver before its outcome reaches the
+	// log, so wait for the log rather than for a fixed time: a slow runner
+	// read [retrying retrying] here (ichava/icon-sets-sync#135).
 	recs, _ := d.Log.Tail(0)
+	for len(recs) < 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+		recs, _ = d.Log.Tail(0)
+	}
 	outcomes := []string{}
 	for _, raw := range recs {
 		var r Record

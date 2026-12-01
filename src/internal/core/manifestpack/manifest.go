@@ -128,6 +128,13 @@ type SetSource struct {
 	// the pack's retained.json with the release that dropped them, so no
 	// refresh removes an icon as a side effect (owner, 2026-12-01).
 	DropRetired bool `json:"drop_retired,omitempty"`
+
+	// KeepDuplicates leaves byte-identical icons in one directory of this set
+	// as separate files. Off, the default, a refresh merges them: the shortest
+	// name is kept and the others become aliases in the pack's aliases.json
+	// (owner's rule for icon-sets-bundled, 2026-10-26, made every refresh's
+	// default on 2026-12-01).
+	KeepDuplicates bool `json:"keep_duplicates,omitempty"`
 }
 
 // ManifestPath is the conventional location beside a pack config: the

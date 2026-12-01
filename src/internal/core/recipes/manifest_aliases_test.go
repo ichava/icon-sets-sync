@@ -154,3 +154,56 @@ func TestManifestPackKeepsRetiredIconsUnlessASetSaysDrop(t *testing.T) {
 		}
 	}
 }
+
+// Merging byte-identical duplicates is the default for every set, after the
+// aliases and retired icons are settled and before NoSilentLoss, with the
+// merged names recorded by the AliasesFile sink; keep_duplicates opts a set
+// out. icon-sets-bundled#136 failed DuplicateIconsTest on 3,273 copies a
+// refresh brought in.
+func TestManifestPackMergesDuplicatesUnlessASetKeepsThem(t *testing.T) {
+	dir, packRoot := t.TempDir(), t.TempDir()
+	m := &manifestpack.Manifest{Pack: "ichava/icon-sets-example", Sets: map[string]manifestpack.SetSource{
+		"merge": {Package: "merge", Version: "1.0.0", Path: "svg"},
+		"keep":  {Package: "keep", Version: "1.0.0", Path: "svg", KeepDuplicates: true},
+	}}
+	if err := m.Save(mustManifestPath(t, dir, "icon-sets-example")); err != nil {
+		t.Fatal(err)
+	}
+	pack := &config.PackConfig{
+		Name: "icon-sets-example", Pack: "ichava/icon-sets-example", PackRoot: packRoot, Recipe: RecipeManifestPack,
+		VersionFile: config.DefaultVersionFile, VersionKeys: config.DefaultVersionKeys(),
+		Source: config.SourceConfig{Type: "url"},
+	}
+	built, err := Build(pack, "1.0.0", Options{ConfigDir: dir, DryRun: true, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, p := range built {
+		name := strings.SplitN(strings.TrimPrefix(p.Name(), "icon-sets-example:"), "@", 2)[0]
+		stages := strings.Join(stageNames(p), ",")
+		md, r, n := strings.Index(stages, "MergeDuplicates"), strings.Index(stages, "KeepRetired"), strings.Index(stages, "NoSilentLoss")
+		switch name {
+		case "merge":
+			seen++
+			if md < 0 || md < r || md > n || !strings.Contains(stages, "AliasesFile") {
+				t.Errorf("merge: MergeDuplicates must run after KeepRetired and before NoSilentLoss, with an AliasesFile sink: %s", stages)
+			}
+			for _, s := range p.Stages() {
+				if a, ok := s.(sinks.AliasesFile); ok {
+					if want := filepath.Join(packRoot, "resources", "assets", "svg", "aliases.json"); a.Path != want || a.Set != "merge" {
+						t.Errorf("AliasesFile = %+v, want %s for set merge", a, want)
+					}
+				}
+			}
+		case "keep":
+			seen++
+			if md >= 0 || strings.Contains(stages, "AliasesFile") {
+				t.Errorf("keep: keep_duplicates still merges: %s", stages)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("inspected %d set pipelines, want 2", seen)
+	}
+}

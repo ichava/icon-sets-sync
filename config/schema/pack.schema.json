@@ -155,7 +155,8 @@
             "commit_subject": { "type": "string", "minLength": 1 },
             "commit_body": { "type": "string" },
             "base": { "type": "string", "minLength": 1 },
-            "open_pr": { "type": "boolean" }
+            "open_pr": { "type": "boolean" },
+            "verify": { "type": "string", "minLength": 1 }
           },
           "additionalProperties": false,
           "patternProperties": { "^_": {} }

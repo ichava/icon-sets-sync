@@ -260,14 +260,21 @@ func (t NoSilentLoss) Execute(ctx *pipeline.Context) error {
 		}
 	}
 	var lost []string
+	// A name MergeDuplicates merged into another icon still renders, as an
+	// alias, so it is not a loss.
+	merged := mergedNames(ctx)
 	if !t.AllowDrop {
 		for _, path := range current {
 			rel, err := filepath.Rel(t.Current, path)
 			if err != nil {
 				return err
 			}
+			name := strings.TrimSuffix(filepath.ToSlash(rel), ".svg")
+			if _, ok := merged[name]; ok {
+				continue
+			}
 			if _, err := os.Stat(filepath.Join(root, rel)); os.IsNotExist(err) {
-				lost = append(lost, strings.TrimSuffix(filepath.ToSlash(rel), ".svg"))
+				lost = append(lost, name)
 			}
 		}
 	}

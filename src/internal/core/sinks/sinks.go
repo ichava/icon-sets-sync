@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -369,6 +370,13 @@ type GitBranch struct {
 	Base          string
 	OpenPR        bool
 
+	// Verify is a shell command run in the pack, on the sync's commit, before
+	// anything is pushed: the pack's own tests. When it fails nothing is
+	// pushed and no pull request opens (icon-sets-bundled#136 opened red, four
+	// of the pack's tests broken by the refresh it carried). It must leave the
+	// pack's tracked files as it found them. Empty skips it.
+	Verify string
+
 	Git *gitx.Git
 	Log *slog.Logger
 }
@@ -495,6 +503,16 @@ func (s GitBranch) Execute(ctx *pipeline.Context) error {
 			sha = head
 		}
 	}
+	// The pack's own tests, on exactly what would be pushed.
+	if s.Verify != "" {
+		log.Info("git-branch: verifying", "command", s.Verify)
+		if out, err := runVerify(runCtx, repo, s.Verify); err != nil {
+			restore()
+			ctx.Metric("git_branch", map[string]any{"status": "verify-failed", "branch": branch, "sha": sha, "verified": false})
+			return &VerifyError{Branch: branch, Command: s.Verify, Output: out, Err: err}
+		}
+	}
+
 	// The lease names the tip inspected above, so a commit pushed since is
 	// never overwritten: the push fails instead.
 	if err := g.PushBranchLease(runCtx, repo, branch, remoteTip); err != nil {
@@ -512,6 +530,7 @@ func (s GitBranch) Execute(ctx *pipeline.Context) error {
 
 	ctx.Metric("git_branch", map[string]any{
 		"status": "committed", "branch": branch, "sha": sha, "pr_url": prURL, "kept_commits": kept,
+		"verified": s.Verify != "",
 	})
 	ctx.SetString(pipeline.KeyGitBranch, branch)
 	ctx.SetString(pipeline.KeyGitSHA, sha)
@@ -609,6 +628,37 @@ func (e *KeptCommitError) Error() string {
 
 func (e *KeptCommitError) Is(target error) bool { return target == ErrNeedsReview }
 func (e *KeptCommitError) Unwrap() error        { return e.Err }
+
+// VerifyError is a pack's verify command failing on the sync's commit.
+type VerifyError struct {
+	Branch  string
+	Command string
+	Output  string
+	Err     error
+}
+
+func (e *VerifyError) Error() string {
+	return fmt.Sprintf("the pack's verify command failed on the sync's commit (%v), so nothing was pushed and no pull request "+
+		"was opened; the commit is on the local branch %s. Command: %s\n%s", e.Err, e.Branch, e.Command, e.Output)
+}
+
+func (e *VerifyError) Unwrap() error { return e.Err }
+
+// verifyTail is how many lines of a failed verify's output the error keeps.
+const verifyTail = 40
+
+// runVerify runs command with sh in dir and returns the last verifyTail lines
+// of its combined output.
+func runVerify(ctx context.Context, dir, command string) (string, error) {
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	if len(lines) > verifyTail {
+		lines = lines[len(lines)-verifyTail:]
+	}
+	return strings.Join(lines, "\n"), err
+}
 
 // Discard counts the SVGs a pipeline would have written, and writes nothing.
 //

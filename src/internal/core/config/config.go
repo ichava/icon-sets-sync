@@ -123,6 +123,9 @@ type SinkConfig struct {
 	CommitBody    string `json:"commit_body,omitempty"`
 	Base          string `json:"base,omitempty"`
 	OpenPR        *bool  `json:"open_pr,omitempty"`
+	// Verify is a shell command the sync runs in the pack on its commit, before
+	// pushing: the pack's own tests. A failure pushes nothing.
+	Verify string `json:"verify,omitempty"`
 
 	Extra map[string]any `json:"-"`
 }
@@ -146,7 +149,7 @@ func (s *SinkConfig) UnmarshalJSON(data []byte) error {
 	known := map[string]bool{
 		"type": true, "root": true, "incremental": true, "min_retention": true,
 		"repo_root": true, "branch": true, "commit_subject": true, "commit_body": true,
-		"base": true, "open_pr": true,
+		"base": true, "open_pr": true, "verify": true,
 	}
 	for k, v := range all {
 		if !known[k] {
