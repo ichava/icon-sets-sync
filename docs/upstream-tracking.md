@@ -93,6 +93,17 @@ public `config/`. The pack's workflow passes that directory to
 `sync-pack.yml` as its `private-config-dir` input; see
 [configuration](configuration.md#private-packs).
 
+### Testing a refresh before its pull request
+
+A pack's `git-branch` sink can name a `verify` command, usually the pack's own
+test suite. The sync runs it in the pack on its commit, before anything is
+pushed. When it fails, nothing is pushed, no pull request opens, and the run
+fails with the end of the command's output; the commit stays on the local sync
+branch. The command must leave the pack's tracked files as it found them.
+`sync-pack.yml` sets up PHP and Composer for a pack with a `composer.json`
+(input `php-version`, default `8.4`), so a PHP pack's command can run
+`composer` and `vendor/bin/pest`.
+
 ## Notification hook
 
 When the checker finds a stale pack, it dispatches:

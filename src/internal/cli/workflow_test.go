@@ -220,3 +220,44 @@ func TestSyncPackCallsFlagsTheCLIHas(t *testing.T) {
 		}
 	}
 }
+
+// A PHP pack's verify command (its own test suite, run by the sync on its
+// commit before the push) needs PHP and Composer on the runner. They are set
+// up only for a pack with a composer.json, before the sync runs, from a
+// third-party action pinned to a commit.
+func TestSyncPackSetsUpPHPForAPacksVerifyCommand(t *testing.T) {
+	wf, job, _ := loadSyncPack(t)
+	php, sync := -1, -1
+	for i, s := range job.Steps {
+		if strings.HasPrefix(s.Uses, "shivammathur/setup-php@") {
+			php = i
+			if !regexp.MustCompile(`@[0-9a-f]{40}$`).MatchString(s.Uses) {
+				t.Errorf("setup-php is not pinned to a commit: %s", s.Uses)
+			}
+			if !strings.Contains(s.If, "hashFiles('composer.json')") {
+				t.Errorf("setup-php runs for a pack without composer.json: if = %q", s.If)
+			}
+			if s.With["php-version"] != "${{ inputs.php-version }}" {
+				t.Errorf("php-version = %q, want the input", s.With["php-version"])
+			}
+		}
+		if s.Name == "Run the sync" {
+			sync = i
+		}
+	}
+	if php < 0 || sync < 0 || php > sync {
+		t.Fatalf("setup-php at step %d, the sync at %d; PHP must be set up before the sync", php, sync)
+	}
+	node := wf.On["workflow_call"]
+	var inputs struct {
+		Inputs map[string]struct {
+			Default any `yaml:"default"`
+		} `yaml:"inputs"`
+	}
+	if err := node.Decode(&inputs); err != nil {
+		t.Fatal(err)
+	}
+	if in, ok := inputs.Inputs["php-version"]; !ok || in.Default == nil {
+		t.Errorf("no php-version input with a default: %+v", inputs.Inputs)
+	}
+}

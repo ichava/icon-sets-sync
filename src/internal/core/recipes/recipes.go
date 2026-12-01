@@ -190,6 +190,7 @@ func gitBranch(pack *config.PackConfig, sink *config.SinkConfig, opts Options) s
 		CommitBody:    pick("git.commit_body", sink.CommitBody),
 		Base:          pick("git.base", sink.Base),
 		OpenPR:        openPR,
+		Verify:        sink.Verify,
 		Git:           git,
 	}
 }

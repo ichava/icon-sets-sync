@@ -355,3 +355,17 @@ func TestGenericPassesTheDeclaredLicenceToItsSink(t *testing.T) {
 		}
 	}
 }
+
+// A git-branch sink's verify command reaches the sink, so the pack's own tests
+// run on the sync's commit before anything is pushed.
+func TestGitBranchCarriesThePacksVerifyCommand(t *testing.T) {
+	pack := npmPack("icon-sets-demo")
+	pack.Sinks[1].Verify = "composer test"
+	built, err := Build(pack, "1.0.0", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := findGitBranch(t, built[0]); g.Verify != "composer test" {
+		t.Errorf("Verify = %q, want the sink's command", g.Verify)
+	}
+}

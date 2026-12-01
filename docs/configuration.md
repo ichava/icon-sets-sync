@@ -390,7 +390,7 @@ unreadable pack; `check` keeps its exit 1 for a stale pack only.
 | `type` | Options | Does |
 |---|---|---|
 | `filesystem` | `root` (required), `incremental`, `min_retention` | wipe `root`, then copy every SVG in; `incremental` skips the wipe, `min_retention` (0 to 1) refuses to replace a populated directory with far fewer files |
-| `git-branch` | `repo_root`, `branch`, `commit_subject`, `commit_body`, `base`, `open_pr` | commit everything uncommitted in the pack repo, push the branch, open a pull request |
+| `git-branch` | `repo_root`, `branch`, `commit_subject`, `commit_body`, `base`, `open_pr`, `verify` | commit everything uncommitted in the pack repo, run `verify` on that commit if set, push the branch, open a pull request |
 
 `{pack_root}` and `{version}` are interpolated in paths and the branch; `{pack}`, `{old}` and `{new}`
 in the commit subject and body. A stated-facts step and a version stamp are inserted, in that order, before every `git-branch` sink (see [architecture](architecture.md#what-a-pack-states-about-itself-moves-with-its-assets)).
@@ -439,6 +439,7 @@ Each set in the set manifest names its upstream (`package`, `version`, and `path
 | `recolor` | a set | a list of hard-coded colours (`"#555"`, `"black"`) that become `currentColor` wherever an icon uses them as a fill or a stroke: `fill` and `stroke` attributes, and declarations in a `style` attribute or a `<style>` element. Matched without regard to case; a colour not listed (a white highlight, a brand colour) stays |
 | `slugify` | a set | renames upstream files to slugs: zondicons' `bookmark copy 2.svg` is the pack's `bookmark-copy-2.svg` |
 | `drop_retired` | a set | lets a refresh remove the icons the pack ships that the set's release no longer has. Off by default: they stay, recorded in `retained.json` |
+| `keep_duplicates` | a set | leaves byte-identical icons in one directory as separate files. Off by default: a refresh merges them into aliases |
 
 On a variant with no prefix or suffix, `root_fill` covers every icon no other variant claims: teeny-icons' solid icons gain it and its `-o` outline icons do not.
 
@@ -450,7 +451,9 @@ A pack that merged icons into aliases keeps them through a refresh. The sync rea
 
 A refresh never removes an icon the pack ships as a side effect. When a set's release no longer has an icon, the pack's own copy stays, and `resources/assets/svg/retained.json` records it as `{"<set>/<name>": {"dropped_in": "<package>@<version>"}}`, keeping the release that first dropped it. An icon upstream ships again leaves the record. To remove a set's retired icons on purpose, set `"drop_retired": true` on the set; its entries then leave the record. icon-sets-bundled's pins lack 262 shipped icons (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others), and the owner chose to keep them, and to keep that the default (2026-12-01).
 
-Every set then runs `NoSilentLoss`, the check behind both rules: the run fails, naming the icons, if the refreshed tree would lose an icon the pack ships (unless the set has `drop_retired`) or hold a name the pack aliased. A later change that broke either rule fails the sync instead of shipping the loss.
+A refresh merges byte-identical icons in one directory of a set into aliases, the rule the owner set for icon-sets-bundled on 2026-10-26 and made every refresh's default on 2026-12-01. Upstreams add aliases between releases: the Google Material release icon-sets-bundled#136 took brought 2,869 new byte-identical copies. One name per group is kept: a name an existing alias points at, then a name the pack already ships, then the shortest, then the alphabetically first. The others are removed and added to `aliases.json`, and an existing alias whose kept icon was merged away is pointed at the new one, so no alias points at another alias. The same artwork in two directories is two styles of one icon (Font Awesome's solid and regular), so it is counted and left alone. A set opts out with `"keep_duplicates": true`.
+
+Every set then runs `NoSilentLoss`, the check behind these rules: the run fails, naming the icons, if the refreshed tree would lose an icon the pack ships (unless the set has `drop_retired`, or the icon was merged into an alias) or hold a name the pack aliased. A later change that broke either rule fails the sync instead of shipping the loss.
 
 A dry run of a pack with several sets reports the whole pack's counts: `59,071 SVGs across 35 sets, 2,703 added, 291 removed, 26,200 changed`.
 

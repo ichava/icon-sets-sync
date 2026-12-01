@@ -64,6 +64,11 @@ on:
         required: false
         type: string
         default: ''
+      php-version:
+        description: "PHP for a pack's verify command (its own tests, which the sync runs on its commit before pushing); set up only when the pack has a composer.json"
+        required: false
+        type: string
+        default: '8.4'
     secrets:
       refresh-app-private-key:
         description: 'Refresh Bot private key, usually secrets.REFRESH_APP_PRIVATE_KEY'
@@ -148,6 +153,18 @@ jobs:
           test -d "/work/${PACK}" || { echo "::error::/work/${PACK} does not exist; pack must equal the repository name"; exit 1; }
         env:
           PACK: ${{ inputs.pack }}
+
+      # A pack's git-branch sink may name a verify command, its own test
+      # suite, which the sync runs on its commit before pushing, so a refresh
+      # that breaks the pack fails here instead of opening a red pull request
+      # (icon-sets-bundled#136). A PHP pack needs PHP and Composer for that.
+      - name: Set up PHP for the pack's verify command
+        if: hashFiles('composer.json') != ''
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, intl
+          coverage: none
 
       - name: Configure the commit identity
         run: |

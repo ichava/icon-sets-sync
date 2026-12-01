@@ -208,3 +208,22 @@ func TestTheRemovedBundledRecipeIsRejected(t *testing.T) {
 		t.Errorf(`"recipe": "manifest-pack" is refused: %v`, ValidatePackDocument(doc))
 	}
 }
+
+// A git-branch sink's verify command is a known field: the schema accepts it
+// and it decodes into Verify, not into the extras a sink ignores.
+func TestGitBranchSinkTakesAVerifyCommand(t *testing.T) {
+	doc := withField(t, validPack, func(m map[string]any) {
+		sinks := m["sinks"].([]any)
+		sinks[1].(map[string]any)["verify"] = "composer test"
+	})
+	if err := ValidatePackDocument(doc); err != nil {
+		t.Fatalf("schema refuses verify: %v", err)
+	}
+	var s SinkConfig
+	if err := json.Unmarshal([]byte(`{"type":"git-branch","verify":"composer test"}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Verify != "composer test" || len(s.Extra) != 0 {
+		t.Errorf("Verify = %q, extras = %v", s.Verify, s.Extra)
+	}
+}
