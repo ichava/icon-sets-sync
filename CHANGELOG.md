@@ -4,6 +4,10 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-01
+
+v0.1.5 was tagged on f328569 without a release: its CHANGELOG had no `## [0.1.5]` section, so the release run refused to publish, and no `src/v0.1.5` tag exists. Tags are final, so its changes ship here.
+
 ### Added
 
 - **A refresh keeps the icons a pack ships that the upstream release no longer has, by default** (owner, 2026-12-01: "keep them and fix all issues permanently"). The pack's own copy stays, and `resources/assets/svg/retained.json` records each one with the release that dropped it (`{"<set>/<name>": {"dropped_in": "<package>@<version>"}}`). A set's `"drop_retired": true` is the only way a refresh removes them. icon-sets-bundled's pins lack 262 icons it ships (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others). `TestKeepRetired*`, `TestRetainedIcons*` and `TestManifestPackKeepsRetiredIconsUnlessASetSaysDrop` cover it.
