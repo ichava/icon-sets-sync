@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ichava/icon-sets-sync/src/internal/core/pipeline"
 )
 
 // A pack that merged byte-identical duplicates into aliases (icon-sets-bundled's
@@ -190,5 +192,52 @@ func TestKeepRetiredWithNoCurrentDirectoryKeepsNothing(t *testing.T) {
 	ctx, _ := tree(t, map[string]string{"a.svg": `<svg/>`})
 	if err := (KeepRetired{Current: filepath.Join(t.TempDir(), "absent")}).Execute(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The sync-time check behind KeepAliases and KeepRetired: whatever runs
+// before it, a set's tree must not lose an icon the pack ships, unless the set
+// says drop_retired, and must not hold a name the pack aliased.
+func TestNoSilentLossRefusesADroppedIconOrAReturnedAlias(t *testing.T) {
+	current := t.TempDir()
+	for _, n := range []string{"kept.svg", "dropped.svg"} {
+		if err := os.WriteFile(filepath.Join(current, n), []byte(`<svg/>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ctx, _ := tree(t, map[string]string{"kept.svg": `<svg/>`})
+	err := (NoSilentLoss{Current: current}).Execute(ctx)
+	if err == nil || !strings.Contains(err.Error(), "dropped") || !strings.Contains(err.Error(), "drop_retired") {
+		t.Fatalf("a dropped icon: err = %v, want one naming it and drop_retired", err)
+	}
+	if err := (NoSilentLoss{Current: current, AllowDrop: true}).Execute(ctx); err != nil {
+		t.Fatalf("drop_retired set: %v", err)
+	}
+
+	ctx, _ = tree(t, map[string]string{"kept.svg": `<svg/>`, "dropped.svg": `<svg/>`, "old.svg": `<svg/>`})
+	err = (NoSilentLoss{Current: current, Aliases: map[string]string{"old": "kept"}}).Execute(ctx)
+	if err == nil || !strings.Contains(err.Error(), "old") {
+		t.Fatalf("an aliased name back as a file: err = %v", err)
+	}
+	if m := ctx.Metrics["no_silent_loss"].(map[string]any); m["inspected"] != 2 {
+		t.Errorf("metric = %v", m)
+	}
+}
+
+// KeepRetired hands the names it kept to the sink that records them.
+func TestKeepRetiredNamesWhatItKept(t *testing.T) {
+	ctx, _ := tree(t, map[string]string{"a.svg": `<svg/>`})
+	current := t.TempDir()
+	for _, n := range []string{"a.svg", "z.svg", "b.svg"} {
+		if err := os.WriteFile(filepath.Join(current, n), []byte(`<svg/>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (KeepRetired{Current: current}).Execute(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := ctx.String(pipeline.KeyRetainedIcons); !ok || got != "b\nz" {
+		t.Errorf("retained_icons = %q, %v; want \"b\\nz\"", got, ok)
 	}
 }

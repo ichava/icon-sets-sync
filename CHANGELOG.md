@@ -6,7 +6,8 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ### Added
 
-- **A set manifest can keep the icons its releases retired.** `"keep_retired": true` at the manifest's top level makes each set's refresh copy back the pack's own file for every icon the release does not ship, so no stored id stops resolving; an icon upstream still ships stays upstream's. icon-sets-bundled's pins lack 262 icons it ships (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others), and the owner chose to keep them (2026-12-01). `TestKeepRetiredKeepsThePacksIconsUpstreamDropped` and `TestManifestPackKeepsRetiredIconsOnlyWhenTheManifestSaysSo` cover it.
+- **A refresh keeps the icons a pack ships that the upstream release no longer has, by default** (owner, 2026-12-01: "keep them and fix all issues permanently"). The pack's own copy stays, and `resources/assets/svg/retained.json` records each one with the release that dropped it (`{"<set>/<name>": {"dropped_in": "<package>@<version>"}}`). A set's `"drop_retired": true` is the only way a refresh removes them. icon-sets-bundled's pins lack 262 icons it ships (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others). `TestKeepRetired*`, `TestRetainedIcons*` and `TestManifestPackKeepsRetiredIconsUnlessASetSaysDrop` cover it.
+- **`NoSilentLoss` fails a refresh that would lose a shipped icon or bring back an aliased name**, whatever ran before it, unless the set has `drop_retired`. `TestNoSilentLossRefusesADroppedIconOrAReturnedAlias` covers it.
 
 ### Fixed
 

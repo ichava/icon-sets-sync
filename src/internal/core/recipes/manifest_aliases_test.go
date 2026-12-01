@@ -11,6 +11,7 @@ import (
 	"github.com/ichava/icon-sets-sync/src/internal/core/config"
 	"github.com/ichava/icon-sets-sync/src/internal/core/manifestpack"
 	"github.com/ichava/icon-sets-sync/src/internal/core/pipeline"
+	"github.com/ichava/icon-sets-sync/src/internal/core/sinks"
 	"github.com/ichava/icon-sets-sync/src/internal/core/transforms"
 )
 
@@ -105,48 +106,51 @@ func TestManifestPackChecksNamesCoreCanResolve(t *testing.T) {
 	}
 }
 
-// keep_retired is the manifest's own choice: off, a refresh still removes
-// what upstream retired; on, every set keeps the pack's copies, after its
-// aliases are applied so a merged name is not copied back.
-func TestManifestPackKeepsRetiredIconsOnlyWhenTheManifestSaysSo(t *testing.T) {
-	for _, keep := range []bool{false, true} {
-		dir, packRoot := t.TempDir(), t.TempDir()
-		m := &manifestpack.Manifest{Pack: "ichava/icon-sets-example", KeepRetired: keep,
-			Sets: map[string]manifestpack.SetSource{"demo": {Package: "demo", Version: "1.0.0", Path: "svg"}}}
-		if err := m.Save(mustManifestPath(t, dir, "icon-sets-example")); err != nil {
-			t.Fatal(err)
+// Keeping what upstream retired is the default for every set; drop_retired
+// on a set is the only way a refresh removes an icon the pack ships. Either
+// way the sync-time check runs, and the record of kept icons is written.
+func TestManifestPackKeepsRetiredIconsUnlessASetSaysDrop(t *testing.T) {
+	dir, packRoot := t.TempDir(), t.TempDir()
+	m := &manifestpack.Manifest{Pack: "ichava/icon-sets-example", Sets: map[string]manifestpack.SetSource{
+		"keep": {Package: "keep", Version: "1.0.0", Path: "svg"},
+		"drop": {Package: "drop", Version: "2.0.0", Path: "svg", DropRetired: true},
+	}}
+	if err := m.Save(mustManifestPath(t, dir, "icon-sets-example")); err != nil {
+		t.Fatal(err)
+	}
+	pack := &config.PackConfig{
+		Name: "icon-sets-example", Pack: "ichava/icon-sets-example", PackRoot: packRoot, Recipe: RecipeManifestPack,
+		VersionFile: config.DefaultVersionFile, VersionKeys: config.DefaultVersionKeys(),
+		Source: config.SourceConfig{Type: "url"},
+	}
+	built, err := Build(pack, "1.0.0", Options{ConfigDir: dir, DryRun: true, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range built {
+		name := strings.SplitN(strings.TrimPrefix(p.Name(), "icon-sets-example:"), "@", 2)[0]
+		stages := strings.Join(stageNames(p), ",")
+		k, n, f := strings.Index(stages, "KeepRetired"), strings.Index(stages, "NoSilentLoss"), strings.Index(stages, "Sanitise")
+		if n < 0 || n > f || (k >= 0 && k > n) {
+			t.Errorf("%s: NoSilentLoss must run after KeepRetired and before the sinks: %s", name, stages)
 		}
-		p := filepath.Join(packRoot, "resources", "assets", "svg", "aliases.json")
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
+		if !strings.Contains(stages, "RetainedIcons") {
+			t.Errorf("%s: no RetainedIcons sink: %s", name, stages)
 		}
-		if err := os.WriteFile(p, []byte(`{"demo/old": "demo/new"}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		pack := &config.PackConfig{
-			Name: "icon-sets-example", Pack: "ichava/icon-sets-example", PackRoot: packRoot, Recipe: RecipeManifestPack,
-			VersionFile: config.DefaultVersionFile, VersionKeys: config.DefaultVersionKeys(),
-			Source: config.SourceConfig{Type: "url"},
-		}
-		built, err := Build(pack, "1.0.0", Options{ConfigDir: dir, DryRun: true, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
-		if err != nil {
-			t.Fatal(err)
-		}
-		stages := strings.Join(stageNames(built[0]), ",")
-		k, a, f := strings.Index(stages, "KeepRetired"), strings.Index(stages, "KeepAliases"), strings.Index(stages, "Sanitise")
-		if !keep {
-			if k >= 0 {
-				t.Errorf("keep_retired off and still a KeepRetired stage: %s", stages)
+		for _, s := range p.Stages() {
+			switch st := s.(type) {
+			case transforms.NoSilentLoss:
+				if st.AllowDrop != (name == "drop") {
+					t.Errorf("%s: NoSilentLoss.AllowDrop = %v", name, st.AllowDrop)
+				}
+			case sinks.RetainedIcons:
+				if st.Upstream != map[string]string{"keep": "keep@1.0.0", "drop": "drop@2.0.0"}[name] || st.Path != filepath.Join(packRoot, "resources", "assets", "svg", "retained.json") {
+					t.Errorf("%s: RetainedIcons = %+v", name, st)
+				}
 			}
-			continue
 		}
-		if k < 0 || k < a || k > f {
-			t.Errorf("keep_retired: KeepRetired must run after KeepAliases and before the sinks: %s", stages)
-		}
-		for _, s := range built[0].Stages() {
-			if kr, ok := s.(transforms.KeepRetired); ok && kr.Current != filepath.Join(packRoot, "resources", "assets", "svg", "files", "demo") {
-				t.Errorf("KeepRetired.Current = %q", kr.Current)
-			}
+		if (k >= 0) != (name == "keep") {
+			t.Errorf("%s: KeepRetired present = %v: %s", name, k >= 0, stages)
 		}
 	}
 }

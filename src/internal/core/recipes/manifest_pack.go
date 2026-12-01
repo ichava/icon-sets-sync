@@ -47,6 +47,7 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 
 	filesRoot := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "files")
 	licencesRoot := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "licenses")
+	retainedPath := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "retained.json")
 	cfg := packConfig(pack)
 	aliases, err := loadAliases(filepath.Join(pack.PackRoot, "resources", "assets", "svg", "aliases.json"))
 	if err != nil {
@@ -110,11 +111,14 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		if a := aliases[name]; len(a) > 0 {
 			p.Transform(transforms.KeepAliases{Aliases: a, Current: filepath.Join(filesRoot, name)})
 		}
-		// Icons the pack ships that this release no longer has stay, when the
-		// manifest says so. After the aliases, so a merged name is not copied back.
-		if manifest.KeepRetired {
-			p.Transform(transforms.KeepRetired{Current: filepath.Join(filesRoot, name)})
+		// Icons the pack ships that this release no longer has stay, unless the
+		// set says drop_retired. After the aliases, so a merged name is not
+		// copied back; then the check that nothing is lost either way.
+		current := filepath.Join(filesRoot, name)
+		if !src.DropRetired {
+			p.Transform(transforms.KeepRetired{Current: current})
 		}
+		p.Transform(transforms.NoSilentLoss{Current: current, Aliases: aliases[name], AllowDrop: src.DropRetired})
 
 		// Report, do not enforce. This pack has never been sanitised: its
 		// icons keep comments the policy strips, and every fontawesome file
@@ -140,6 +144,8 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		// The set's own licence text, beside its icons and under the same
 		// name, so files/<set> and licenses/<set> always pair up.
 		p.Sink(sinks.LicenceTexts{Root: filepath.Join(licencesRoot, name), Set: name, MissingReason: src.LicenceMissing})
+		// What the refresh kept, and from which release, recorded in the pack.
+		p.Sink(sinks.RetainedIcons{Path: retainedPath, Set: name, Upstream: src.Package + "@" + version})
 
 		pipelines = append(pipelines, p)
 	}

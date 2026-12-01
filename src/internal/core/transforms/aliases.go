@@ -161,8 +161,11 @@ func sample(entries []string) string {
 // is deleted, and every id a consumer stored for it stops resolving.
 // icon-sets-bundled ships 262 such icons at its pins (ionicons 121,
 // google-material-design-icons 94, jam-icons 44, and six others), and the owner
-// chose to keep them (2026-12-01). An icon upstream still ships is upstream's;
-// only the missing ones come from the pack, as the pack has them.
+// chose to keep them (2026-12-01), and that every refresh keeps them: it is
+// every manifest-pack set's default, and a set's drop_retired is the only way
+// out. An icon upstream still ships is upstream's; only the missing ones come
+// from the pack, as the pack has them. The names it kept go to the
+// RetainedIcons sink under pipeline.KeyRetainedIcons.
 type KeepRetired struct {
 	pipeline.TransformKind
 
@@ -179,6 +182,7 @@ func (t KeepRetired) Execute(ctx *pipeline.Context) error {
 		return fmt.Errorf("KeepRetired: fetched_path not set; needs a source upstream")
 	}
 	if _, err := os.Stat(t.Current); os.IsNotExist(err) {
+		ctx.SetString(pipeline.KeyRetainedIcons, "")
 		ctx.Metric("keep_retired", map[string]any{"inspected": 0, "kept": 0})
 		return nil
 	}
@@ -208,10 +212,85 @@ func (t KeepRetired) Execute(ctx *pipeline.Context) error {
 		}
 		kept = append(kept, filepath.ToSlash(rel))
 	}
+	sort.Strings(kept)
+	names := make([]string, len(kept))
+	for i, k := range kept {
+		names[i] = strings.TrimSuffix(k, ".svg")
+	}
+	ctx.SetString(pipeline.KeyRetainedIcons, strings.Join(names, "\n"))
 	ctx.Metric("keep_retired", map[string]any{"inspected": len(current), "kept": len(kept)})
 	if len(kept) > 0 {
-		sort.Strings(kept)
 		ctx.Logger().Info("keep-retired: kept the pack's icons this release does not ship", "count", len(kept), "sample", sample(kept))
+	}
+	return nil
+}
+
+// NoSilentLoss fails a set whose refreshed tree would lose an icon the pack
+// ships, or hold a name the pack aliased.
+//
+// It is the check behind KeepRetired and KeepAliases, run after both, so a
+// later change that drops or reorders either fails the run rather than
+// shipping the loss: icon-sets-bundled's first refresh would have deleted 262
+// icons and brought back 2,619 aliased duplicates, and every check it had
+// passed. AllowDrop is the set's drop_retired, the one setting under which a
+// refresh may remove an icon.
+type NoSilentLoss struct {
+	pipeline.TransformKind
+
+	// Current is the set's directory in the pack as it stands.
+	Current string
+
+	// Aliases are the set's alias names (old -> kept), relative to the set.
+	Aliases map[string]string
+
+	AllowDrop bool
+}
+
+func (NoSilentLoss) Name() string { return "NoSilentLoss" }
+
+func (t NoSilentLoss) Execute(ctx *pipeline.Context) error {
+	root, ok := ctx.FetchedPath()
+	if !ok {
+		return fmt.Errorf("NoSilentLoss: fetched_path not set; needs a source upstream")
+	}
+	var current []string
+	if _, err := os.Stat(t.Current); err == nil {
+		if current, err = walkSVGs(t.Current); err != nil {
+			return fmt.Errorf("NoSilentLoss: %w", err)
+		}
+	}
+	var lost []string
+	if !t.AllowDrop {
+		for _, path := range current {
+			rel, err := filepath.Rel(t.Current, path)
+			if err != nil {
+				return err
+			}
+			if _, err := os.Stat(filepath.Join(root, rel)); os.IsNotExist(err) {
+				lost = append(lost, strings.TrimSuffix(filepath.ToSlash(rel), ".svg"))
+			}
+		}
+	}
+	var returned []string
+	for old := range t.Aliases {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(old)+".svg")); err == nil {
+			returned = append(returned, old)
+		}
+	}
+	sort.Strings(lost)
+	sort.Strings(returned)
+	ctx.Metric("no_silent_loss", map[string]any{"inspected": len(current), "lost": len(lost), "aliases_returned": len(returned)})
+
+	var problems []string
+	if len(lost) > 0 {
+		problems = append(problems, fmt.Sprintf("%d icon(s) the pack ships would be removed (%s); keep them, or set \"drop_retired\": true on the set to remove them on purpose",
+			len(lost), sample(lost)))
+	}
+	if len(returned) > 0 {
+		problems = append(problems, fmt.Sprintf("%d name(s) the pack aliased would ship as files again (%s)", len(returned), sample(returned)))
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("NoSilentLoss: %s", strings.Join(problems, "; "))
 	}
 	return nil
 }
