@@ -82,9 +82,9 @@ func TestMergeDuplicatesKeepsTheShortestNameInADirectory(t *testing.T) {
 }
 
 // A name the pack already lists keeps its place, even when upstream's new
-// duplicate is shorter, so a refresh never renames an icon people have stored;
-// and a name an existing alias points at wins over everything, so no alias is
-// left pointing at another alias.
+// duplicate is shorter. Between two names the pack ships, the shortest wins,
+// even over one an existing alias points at: the AliasesFile sink re-points
+// that alias (Google Material's 360-o and 360, icon-sets-bundled 2026-12-01).
 func TestMergeDuplicatesKeepsThePacksOwnNames(t *testing.T) {
 	current := t.TempDir()
 	for _, n := range []string{"eye-open.svg", "arrow-left.svg", "back.svg"} {
@@ -96,16 +96,16 @@ func TestMergeDuplicatesKeepsThePacksOwnNames(t *testing.T) {
 		"eye-open.svg":   `<svg><path d="M1"/></svg>`,
 		"eye.svg":        `<svg><path d="M1"/></svg>`, // new upstream alias, shorter
 		"arrow-left.svg": `<svg><path d="M2"/></svg>`,
-		"back.svg":       `<svg><path d="M2"/></svg>`, // both the pack's; arrow-left is an alias target
+		"back.svg":       `<svg><path d="M2"/></svg>`, // both the pack's; back is shorter
 	})
-	m := MergeDuplicates{Current: current, Aliases: map[string]string{"left": "arrow-left"}}
+	m := MergeDuplicates{Current: current}
 	if err := m.Execute(ctx); err != nil {
 		t.Fatal(err)
 	}
-	gone(t, root, "eye", "back")
-	present(t, root, "eye-open", "arrow-left")
+	gone(t, root, "eye", "arrow-left")
+	present(t, root, "eye-open", "back")
 	got := merged(t, ctx)
-	if got["eye"] != "eye-open" || got["back"] != "arrow-left" || len(got) != 2 {
+	if got["eye"] != "eye-open" || got["arrow-left"] != "back" || len(got) != 2 {
 		t.Errorf("merged = %v", got)
 	}
 }

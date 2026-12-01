@@ -21,11 +21,12 @@ import (
 // makes the others aliases, so every name still renders through core's alias
 // map. Which name is kept, in order:
 //
-//   - a name an existing alias points at, so no alias ends up pointing at an
-//     alias;
-//   - a name the pack already ships (Current), so a refresh never renames an
-//     icon someone stored;
-//   - the shortest name, then the alphabetically first.
+//   - a name the pack already ships (Current), so a refresh never turns an
+//     icon someone stored into a new upstream name;
+//   - the shortest name, then the alphabetically first (the owner's rule).
+//
+// An existing alias whose kept icon is merged away is re-pointed at the new
+// kept name by the AliasesFile sink, so no alias points at another alias.
 //
 // Only one directory at a time: the same artwork in two directories is two
 // styles of one icon (Font Awesome's solid and regular), and merging it would
@@ -37,10 +38,6 @@ import (
 // tree the set will ship.
 type MergeDuplicates struct {
 	pipeline.TransformKind
-
-	// Aliases are the set's existing alias names (old -> kept), relative to
-	// the set.
-	Aliases map[string]string
 
 	// Current is the set's directory in the pack as it stands, before the
 	// sink replaces it. Empty means the pack ships nothing there yet.
@@ -59,10 +56,6 @@ func (t MergeDuplicates) Execute(ctx *pipeline.Context) error {
 		return fmt.Errorf("MergeDuplicates: %w", err)
 	}
 
-	targets := map[string]bool{}
-	for _, kept := range t.Aliases {
-		targets[kept] = true
-	}
 	shipped := func(name string) bool {
 		if t.Current == "" {
 			return false
@@ -99,14 +92,10 @@ func (t MergeDuplicates) Execute(ctx *pipeline.Context) error {
 	}
 
 	rank := func(name string) (int, int) {
-		switch {
-		case targets[name]:
+		if shipped(name) {
 			return 0, len(filepath.Base(name))
-		case shipped(name):
-			return 1, len(filepath.Base(name))
-		default:
-			return 2, len(filepath.Base(name))
 		}
+		return 1, len(filepath.Base(name))
 	}
 	var lines, sampled []string
 	for _, names := range groups {

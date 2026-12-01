@@ -124,7 +124,7 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		// sees the tree the set will ship; before the check, which reads what
 		// it merged.
 		if !src.KeepDuplicates {
-			p.Transform(transforms.MergeDuplicates{Aliases: aliases[name], Current: current})
+			p.Transform(transforms.MergeDuplicates{Current: current})
 		}
 		p.Transform(transforms.NoSilentLoss{Current: current, Aliases: aliases[name], AllowDrop: src.DropRetired})
 
