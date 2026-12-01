@@ -104,3 +104,49 @@ func TestManifestPackChecksNamesCoreCanResolve(t *testing.T) {
 		t.Errorf("AddressableNames must run before the sinks: %s", stages)
 	}
 }
+
+// keep_retired is the manifest's own choice: off, a refresh still removes
+// what upstream retired; on, every set keeps the pack's copies, after its
+// aliases are applied so a merged name is not copied back.
+func TestManifestPackKeepsRetiredIconsOnlyWhenTheManifestSaysSo(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		dir, packRoot := t.TempDir(), t.TempDir()
+		m := &manifestpack.Manifest{Pack: "ichava/icon-sets-example", KeepRetired: keep,
+			Sets: map[string]manifestpack.SetSource{"demo": {Package: "demo", Version: "1.0.0", Path: "svg"}}}
+		if err := m.Save(mustManifestPath(t, dir, "icon-sets-example")); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(packRoot, "resources", "assets", "svg", "aliases.json")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(`{"demo/old": "demo/new"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		pack := &config.PackConfig{
+			Name: "icon-sets-example", Pack: "ichava/icon-sets-example", PackRoot: packRoot, Recipe: RecipeManifestPack,
+			VersionFile: config.DefaultVersionFile, VersionKeys: config.DefaultVersionKeys(),
+			Source: config.SourceConfig{Type: "url"},
+		}
+		built, err := Build(pack, "1.0.0", Options{ConfigDir: dir, DryRun: true, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stages := strings.Join(stageNames(built[0]), ",")
+		k, a, f := strings.Index(stages, "KeepRetired"), strings.Index(stages, "KeepAliases"), strings.Index(stages, "Sanitise")
+		if !keep {
+			if k >= 0 {
+				t.Errorf("keep_retired off and still a KeepRetired stage: %s", stages)
+			}
+			continue
+		}
+		if k < 0 || k < a || k > f {
+			t.Errorf("keep_retired: KeepRetired must run after KeepAliases and before the sinks: %s", stages)
+		}
+		for _, s := range built[0].Stages() {
+			if kr, ok := s.(transforms.KeepRetired); ok && kr.Current != filepath.Join(packRoot, "resources", "assets", "svg", "files", "demo") {
+				t.Errorf("KeepRetired.Current = %q", kr.Current)
+			}
+		}
+	}
+}

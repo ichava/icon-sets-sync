@@ -110,6 +110,11 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		if a := aliases[name]; len(a) > 0 {
 			p.Transform(transforms.KeepAliases{Aliases: a, Current: filepath.Join(filesRoot, name)})
 		}
+		// Icons the pack ships that this release no longer has stay, when the
+		// manifest says so. After the aliases, so a merged name is not copied back.
+		if manifest.KeepRetired {
+			p.Transform(transforms.KeepRetired{Current: filepath.Join(filesRoot, name)})
+		}
 
 		// Report, do not enforce. This pack has never been sanitised: its
 		// icons keep comments the policy strips, and every fontawesome file

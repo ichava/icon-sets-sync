@@ -154,3 +154,64 @@ func sample(entries []string) string {
 	}
 	return fmt.Sprintf("%s and %d more", strings.Join(entries[:5], ", "), len(entries)-5)
 }
+
+// KeepRetired copies back every icon the pack ships that this release does not.
+//
+// A refresh writes upstream's tree over the set, so an icon upstream retired
+// is deleted, and every id a consumer stored for it stops resolving.
+// icon-sets-bundled ships 262 such icons at its pins (ionicons 121,
+// google-material-design-icons 94, jam-icons 44, and six others), and the owner
+// chose to keep them (2026-12-01). An icon upstream still ships is upstream's;
+// only the missing ones come from the pack, as the pack has them.
+type KeepRetired struct {
+	pipeline.TransformKind
+
+	// Current is the set's directory in the pack as it stands, before the
+	// sink replaces it.
+	Current string
+}
+
+func (KeepRetired) Name() string { return "KeepRetired" }
+
+func (t KeepRetired) Execute(ctx *pipeline.Context) error {
+	root, ok := ctx.FetchedPath()
+	if !ok {
+		return fmt.Errorf("KeepRetired: fetched_path not set; needs a source upstream")
+	}
+	if _, err := os.Stat(t.Current); os.IsNotExist(err) {
+		ctx.Metric("keep_retired", map[string]any{"inspected": 0, "kept": 0})
+		return nil
+	}
+	current, err := walkSVGs(t.Current)
+	if err != nil {
+		return fmt.Errorf("KeepRetired: %w", err)
+	}
+	var kept []string
+	for _, path := range current {
+		rel, err := filepath.Rel(t.Current, path)
+		if err != nil {
+			return err
+		}
+		dest := filepath.Join(root, rel)
+		if _, err := os.Stat(dest); err == nil {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("KeepRetired: %w", err)
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return fmt.Errorf("KeepRetired: %w", err)
+		}
+		if err := os.WriteFile(dest, data, 0o644); err != nil {
+			return fmt.Errorf("KeepRetired: %w", err)
+		}
+		kept = append(kept, filepath.ToSlash(rel))
+	}
+	ctx.Metric("keep_retired", map[string]any{"inspected": len(current), "kept": len(kept)})
+	if len(kept) > 0 {
+		sort.Strings(kept)
+		ctx.Logger().Info("keep-retired: kept the pack's icons this release does not ship", "count", len(kept), "sample", sample(kept))
+	}
+	return nil
+}

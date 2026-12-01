@@ -4,6 +4,10 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Added
+
+- **A set manifest can keep the icons its releases retired.** `"keep_retired": true` at the manifest's top level makes each set's refresh copy back the pack's own file for every icon the release does not ship, so no stored id stops resolving; an icon upstream still ships stays upstream's. icon-sets-bundled's pins lack 262 icons it ships (ionicons 121, google-material-design-icons 94, jam-icons 44, and six others), and the owner chose to keep them (2026-12-01). `TestKeepRetiredKeepsThePacksIconsUpstreamDropped` and `TestManifestPackKeepsRetiredIconsOnlyWhenTheManifestSaysSo` cover it.
+
 ### Fixed
 
 - **A manifest-pack refresh keeps the pack's aliases.** icon-sets-bundled merged 4,509 icons into aliases (`resources/assets/svg/aliases.json`), and its first refresh brought 2,619 of them back as files, each shadowing its alias. Each set now runs `KeepAliases`, which drops the old names the pack aliased. A name upstream now draws differently is still dropped and named in a warning, where the release no longer ships the kept icon, an alias's file takes its place (12 Google Material icons at 0.12.1), where it retired both the pack's copy stays (12 more), and only an alias with nothing left anywhere stops the run. `TestKeepAliasesDropsTheFilesThePackReplaced`, `TestKeepAliasesPromotesAnAliasWhoseKeptIconIsGone`, `TestKeepAliasesKeepsThePacksCopyWhenUpstreamRetiredBoth`, `TestKeepAliasesRefusesAnAliasWithNothingLeft` and `TestManifestPackKeepsThePacksAliases` cover it.

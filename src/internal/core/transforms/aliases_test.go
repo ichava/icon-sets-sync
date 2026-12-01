@@ -138,3 +138,57 @@ func TestAddressableNamesRefusesWhatCoreCannotResolve(t *testing.T) {
 		t.Errorf("metric = %v", m)
 	}
 }
+
+// icon-sets-bundled ships 262 icons its pinned upstreams no longer have
+// (ionicons 121, google-material-design-icons 94, jam-icons 44 among them).
+// The owner chose to keep them (2026-12-01), so a refresh copies the pack's
+// own file back for every icon upstream does not ship, and leaves alone the
+// ones it does.
+func TestKeepRetiredKeepsThePacksIconsUpstreamDropped(t *testing.T) {
+	ctx, root := tree(t, map[string]string{
+		"accessibility.svg": `<svg><path d="UP"/></svg>`, // upstream still ships it: upstream wins
+		"new-icon.svg":      `<svg/>`,
+	})
+	current := t.TempDir()
+	for name, body := range map[string]string{
+		"accessibility.svg":         `<svg><path d="OLD"/></svg>`,
+		"accessibility-outline.svg": `<svg><path d="KEEP"/></svg>`, // upstream dropped it
+		"sub/dice.svg":              `<svg><path d="KEEP2"/></svg>`,
+		"notes.txt":                 "not an icon",
+	} {
+		p := filepath.Join(current, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (KeepRetired{Current: current}).Execute(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"accessibility.svg":         `<svg><path d="UP"/></svg>`,
+		"accessibility-outline.svg": `<svg><path d="KEEP"/></svg>`,
+		"sub/dice.svg":              `<svg><path d="KEEP2"/></svg>`,
+	} {
+		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", name, got, err, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "notes.txt")); !os.IsNotExist(err) {
+		t.Errorf("a non-SVG file was copied")
+	}
+	if m := ctx.Metrics["keep_retired"].(map[string]any); m["kept"] != 2 || m["inspected"] != 3 {
+		t.Errorf("metric = %v", m)
+	}
+}
+
+// A set the pack has not vendored yet has no current directory: nothing to keep.
+func TestKeepRetiredWithNoCurrentDirectoryKeepsNothing(t *testing.T) {
+	ctx, _ := tree(t, map[string]string{"a.svg": `<svg/>`})
+	if err := (KeepRetired{Current: filepath.Join(t.TempDir(), "absent")}).Execute(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

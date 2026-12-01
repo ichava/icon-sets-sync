@@ -25,6 +25,12 @@ type Manifest struct {
 
 	// Sets maps a vendored set directory to its upstream.
 	Sets map[string]SetSource `json:"sets"`
+
+	// KeepRetired keeps every icon the pack ships that a set's release no
+	// longer has, instead of letting the refresh delete it. icon-sets-bundled
+	// turns it on: its pins lack 262 shipped icons, and the owner chose to
+	// keep them (2026-12-01).
+	KeepRetired bool `json:"keep_retired,omitempty"`
 }
 
 // Variant is one upstream directory inside a flattened set, with the affix
