@@ -7,6 +7,11 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 ### Added
 
 - A sync that moves a pack to a new upstream version now warns when the pack's prose still names the old one: Markdown at the pack root and under `docs/`, and `package.description` in the version file (`CHANGELOG.md` is skipped). The sync stamps version keys only, so icon-sets-lucide#6 kept 1.68.0 in four places after moving to 1.72.0. The warning lists the files, and the run records them in the `version_stamp_stale_prose` metric.
+- **`slugify` takes `rename`**, a map from an upstream file stem to the stem to slug instead, for a name the slug rule cannot keep. A `rename` stem no file carries fails the run (upstream renamed the file), and so does a rename to nothing or onto an existing name. `TestSlugifyOptions` and `TestSlugifyRefusesACollision` cover it; both schema copies admit it.
+
+### Changed
+
+- **Health Icons moved out of `ichava/icon-sets-extras` into its own pack, `ichava/icon-sets-healthicons`** (owner, 2026-11-26). The recipe `config/icon-sets-extras-health-icons.json` is now `config/icon-sets-healthicons.json` (renamed, so its history follows), and `packs.json` lists it in the old entry's place, so the registered count stays 38. It keeps upstream's `public/icons/svg/<style>/<category>/<name>.svg` tree as the pack's `files/<variant>/<category>/<name>.svg`, all four styles (outline, filled and the 24 px redraws), slugs names, and renames `!` to `exclamation-point` with the new `rename` option. A run at 3.1.0 against the local pack wrote 2,128 SVGs, and the 1,552 that icon-sets-extras shipped are byte-identical. The weekly sync of icon-sets-extras no longer has a Health Icons set to write back.
 
 ### Fixed
 

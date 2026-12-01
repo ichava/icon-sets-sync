@@ -191,7 +191,12 @@
           "properties": {
             "type": { "const": "slugify" },
             "dirs": { "type": "boolean" },
-            "hyphenate_dots": { "type": "boolean" }
+            "hyphenate_dots": { "type": "boolean" },
+            "rename": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": { "type": "string", "minLength": 1 }
+            }
           },
           "additionalProperties": false
         },

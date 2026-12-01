@@ -249,6 +249,13 @@ type Slugify struct {
 
 	// HyphenateDots turns a dot inside the stem into a hyphen too.
 	HyphenateDots bool
+
+	// Rename maps an upstream file stem to the stem to slug instead, for a
+	// name the slug rule cannot keep: Health Icons' `!` slugs to nothing, so
+	// it becomes `exclamation-point`, its upstream title. A stem it names that
+	// no file carries fails the run, because that is upstream renaming the
+	// file and the rule would otherwise go quiet.
+	Rename map[string]string
 }
 
 func (Slugify) Name() string { return "Slugify" }
@@ -265,19 +272,33 @@ func (t Slugify) Execute(ctx *pipeline.Context) error {
 	}
 
 	renamed := 0
+	used := map[string]bool{}
 	for _, path := range files {
 		dir, base := filepath.Split(path)
+		if to, ok := t.Rename[strings.TrimSuffix(base, filepath.Ext(base))]; ok {
+			if SlugifyName(to) == "" {
+				return fmt.Errorf("Slugify: rename of %q to %q has no letters or digits to keep", base, to)
+			}
+			used[strings.TrimSuffix(base, filepath.Ext(base))] = true
+			base = to + ".svg"
+		}
 		slug, err := t.fileSlug(base)
 		if err != nil {
 			return fmt.Errorf("Slugify: %s: %w", path, err)
 		}
-		if slug == base {
+		if filepath.Join(dir, slug) == path {
 			continue
 		}
 		if err := renameNoClobber(path, filepath.Join(dir, slug)); err != nil {
 			return fmt.Errorf("Slugify: %w", err)
 		}
 		renamed++
+	}
+
+	for _, stem := range sortedKeys(t.Rename) {
+		if !used[stem] {
+			return fmt.Errorf("Slugify: rename %q matched no file; upstream has probably renamed it", stem)
+		}
 	}
 
 	dirsRenamed := 0
@@ -357,6 +378,16 @@ func (t Slugify) slugDirs(root string) (int, error) {
 		renamed++
 	}
 	return renamed, nil
+}
+
+// sortedKeys is m's keys in order, so an error names the same stem every run.
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // renameNoClobber renames from to to, refusing when to is another file.
