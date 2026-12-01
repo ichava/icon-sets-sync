@@ -21,8 +21,11 @@ import (
 type RootFill struct {
 	pipeline.TransformKind
 
-	// Value is the fill to add, "currentColor".
+	// Value is the value to add: "currentColor", or "none" for a fill.
 	Value string
+
+	// Attr is the attribute to add, "fill" (the default) or "stroke".
+	Attr string
 
 	// First puts it first among the root's attributes; otherwise it goes
 	// last. Matching how the pack already writes a set means an icon
@@ -36,7 +39,19 @@ type RootFill struct {
 	Except         []Variant
 }
 
-func (RootFill) Name() string { return "RootFill" }
+func (t RootFill) Name() string {
+	if t.Attr == "stroke" {
+		return "RootStroke"
+	}
+	return "RootFill"
+}
+
+func (t RootFill) attr() string {
+	if t.Attr == "" {
+		return "fill"
+	}
+	return t.Attr
+}
 
 func (t RootFill) Execute(ctx *pipeline.Context) error {
 	if t.Value == "" {
@@ -60,7 +75,7 @@ func (t RootFill) Execute(ctx *pipeline.Context) error {
 		if err != nil {
 			return err
 		}
-		out, changed := addRootFill(data, t.Value, t.First)
+		out, changed := addRootAttr(data, t.attr(), t.Value, t.First)
 		if !changed {
 			continue
 		}
@@ -69,7 +84,7 @@ func (t RootFill) Execute(ctx *pipeline.Context) error {
 		}
 		added++
 	}
-	ctx.Metric("root_fill", map[string]any{"inspected": inspected, "added": added})
+	ctx.Metric("root_"+t.attr(), map[string]any{"inspected": inspected, "added": added})
 	return nil
 }
 
@@ -90,11 +105,17 @@ func (t RootFill) applies(name string) bool {
 // addRootFill returns data with fill="value" on its root <svg>, and whether it
 // changed anything. A root that already has a fill, or no root, is left alone.
 func addRootFill(data []byte, value string, first bool) ([]byte, bool) {
+	return addRootAttr(data, "fill", value, first)
+}
+
+// addRootAttr adds name="value" to the root <svg> when the root has no such
+// attribute, and reports whether it changed anything.
+func addRootAttr(data []byte, name, value string, first bool) ([]byte, bool) {
 	start, end, ok := rootStartTag(data)
-	if !ok || tagHasAttr(data[start:end], "fill") {
+	if !ok || tagHasAttr(data[start:end], name) {
 		return data, false
 	}
-	attr := []byte(` fill="` + value + `"`)
+	attr := []byte(" " + name + `="` + value + `"`)
 	var at int
 	if first {
 		at = start + len("<svg")

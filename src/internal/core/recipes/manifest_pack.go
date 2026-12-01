@@ -80,6 +80,14 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		for _, rf := range rootFills(src) {
 			p.Transform(rf)
 		}
+		if src.RootStroke != "" {
+			p.Transform(transforms.RootFill{Attr: "stroke", Value: src.RootStroke, First: src.RootFillPosition == "first"})
+		}
+		// The text colour the pack gave a set whose upstream paints grey or
+		// black.
+		if len(src.Recolor) > 0 {
+			p.Transform(transforms.Recolor{Colours: src.Recolor})
+		}
 
 		if src.Slugify {
 			p.Transform(transforms.Slugify{})

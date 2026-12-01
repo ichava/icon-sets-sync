@@ -4,6 +4,8 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-01
+
 ### Added
 
 - A sync that moves a pack to a new upstream version now warns when the pack's prose still names the old one: Markdown at the pack root and under `docs/`, and `package.description` in the version file (`CHANGELOG.md` is skipped). The sync stamps version keys only, so icon-sets-lucide#6 kept 1.68.0 in four places after moving to 1.72.0. The warning lists the files, and the run records them in the `version_stamp_stale_prose` metric.
@@ -15,6 +17,7 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ### Fixed
 
+- **A manifest-pack refresh keeps a set's colour treatment, not only its root fill.** Comparing a refresh of the bundled pack with the committed icons showed what the pack did when it vendored them: it turned hard-coded greys and blacks into `currentColor` (uiw's `#555`, mono's `#0D0D0D`, vaadin's `#444`, grommet's and ionicons' `#000`, among others), gave ikonate a root `fill="none" stroke="currentColor"`, and gave coreui a root fill. Upstream ships none of that, so a refresh would turn those icons grey or black, and ikonate's invisible. A set now takes `recolor` (the colours to turn into `currentColor`, in attributes and CSS declarations) and `root_stroke`, and `root_fill` accepts `none`. The new `Recolor` transform rewrites only the listed colours.
 - **A manifest-pack refresh keeps the root fill the pack adds.** The bundled pack gives many sets `fill="currentColor"` on the root `<svg>`; upstream ships them without it, so a real sync would have stripped it and turned the icons black (a dry run showed fontawesome's 2,060 icons all changed, with identical path data). A set, or one of its variants, now takes `root_fill` (and `root_fill_position`, `first` or `last`) in the set manifest, and the new `RootFill` transform adds the attribute only where the root has no fill.
 - **Upstream file names with spaces no longer reach a pack.** zondicons ships `bookmark copy 2.svg`, which a refresh would have added beside the pack's `bookmark-copy-2.svg`. Every manifest-pack set now runs `NoSpacedNames`, which fails and names the files; `"slugify": true` on the set renames them to the pack's form.
 - **A pack of several sets reports the whole pack in its summary.** The closing line showed only the last set's counts ("297 SVGs, 18 added, 2 removed") for a dry run that would change 38,206 files across 29 sets. It now sums every set and says how many.

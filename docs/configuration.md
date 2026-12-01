@@ -429,12 +429,14 @@ In both recipes, two emoji whose names slug alike each keep a file. The first in
 
 #### What a set adds to upstream's files
 
-Each set in the set manifest names its upstream (`package`, `version`, and `path` or `variants`). Two settings change the files before they reach the pack, so an icon upstream did not change refreshes byte for byte:
+Each set in the set manifest names its upstream (`package`, `version`, and `path` or `variants`). These settings change upstream's files before they reach the pack, to keep the colour treatment the pack gave a set when it vendored it:
 
 | Setting | On | Does |
 |---|---|---|
-| `root_fill` | a set, or one of its `variants` | adds `fill="currentColor"` to each icon's root `<svg>` that has no `fill` of its own, so the icon takes the text colour. A root that already has one (`fill="none"`, an upstream `currentColor`) and every child element are left alone. Only `currentColor` is accepted, and a set and its variant cannot both set it |
+| `root_fill` | a set, or one of its `variants` | adds `fill="currentColor"` to each icon's root `<svg>` that has no `fill` of its own, so the icon takes the text colour. A root that already has one (`fill="none"`, an upstream `currentColor`) and every child element are left alone. `currentColor` or `none` (for a stroke set such as ikonate), and a set and its variant cannot both set it |
 | `root_fill_position` | beside `root_fill` | `first` or `last` (the default) among the root's attributes, matching how the pack already writes the set |
+| `root_stroke` | a set | adds `stroke="currentColor"` to each root that has no `stroke`, after `root_fill` and in the same position. ikonate needs it: upstream leaves fill and stroke to a stylesheet, so without `root_fill: "none"` and this its icons render black or invisible |
+| `recolor` | a set | a list of hard-coded colours (`"#555"`, `"black"`) that become `currentColor` wherever an icon uses them as a fill or a stroke: `fill` and `stroke` attributes, and declarations in a `style` attribute or a `<style>` element. Matched without regard to case; a colour not listed (a white highlight, a brand colour) stays |
 | `slugify` | a set | renames upstream files to slugs: zondicons' `bookmark copy 2.svg` is the pack's `bookmark-copy-2.svg` |
 
 On a variant with no prefix or suffix, `root_fill` covers every icon no other variant claims: teeny-icons' solid icons gain it and its `-o` outline icons do not.
