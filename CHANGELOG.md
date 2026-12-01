@@ -4,6 +4,11 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Fixed
+
+- **A manifest-pack refresh keeps the pack's aliases.** icon-sets-bundled merged 4,509 icons into aliases (`resources/assets/svg/aliases.json`), and its first refresh brought 2,619 of them back as files, each shadowing its alias. Each set now runs `KeepAliases`, which drops the old names the pack aliased. A name upstream now draws differently is still dropped and named in a warning, where the release no longer ships the kept icon, an alias's file takes its place (12 Google Material icons at 0.12.1), where it retired both the pack's copy stays (12 more), and only an alias with nothing left anywhere stops the run. `TestKeepAliasesDropsTheFilesThePackReplaced`, `TestKeepAliasesPromotesAnAliasWhoseKeptIconIsGone`, `TestKeepAliasesKeepsThePacksCopyWhenUpstreamRetiredBoth`, `TestKeepAliasesRefusesAnAliasWithNothingLeft` and `TestManifestPackKeepsThePacksAliases` cover it.
+- **Upstream names core cannot resolve no longer reach a pack.** Upstream renamed cryptocurrency-icons' `pac.svg` to `$pac.svg`, which would ship and never render. Every manifest-pack set now runs `AddressableNames`, which checks names and directories against core's `PathResolver` rule and fails naming the files; `"slugify": true` on the set fixes it. `TestAddressableNamesRefusesWhatCoreCannotResolve` covers it.
+
 ## [0.1.4] - 2026-12-01
 
 ### Added

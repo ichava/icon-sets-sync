@@ -443,6 +443,10 @@ On a variant with no prefix or suffix, `root_fill` covers every icon no other va
 
 A set whose upstream ships a file name containing whitespace fails its sync and names the files, unless the set has `slugify`. Without that check, `bookmark copy 2.svg` would land beside the pack's `bookmark-copy-2.svg` as a second icon with an id that no consumer can store.
 
+A set whose upstream ships a name core cannot resolve fails the same way: an icon name outside `[a-z0-9._-]` or a directory outside `[a-z0-9_-]`, both case-insensitive, which is core's `PathResolver` rule. Upstream renamed cryptocurrency-icons' `pac.svg` to `$pac.svg`, which would ship and never render. `slugify` on the set fixes both checks.
+
+A pack that merged icons into aliases keeps them through a refresh. The sync reads the pack's `resources/assets/svg/aliases.json` (`{"<set>/<old>": "<set>/<kept>"}`) and drops each old name upstream still ships, so it does not shadow its alias. A dropped name that upstream now draws differently from the kept icon is still dropped, and the run names it in a warning. When the release no longer ships the kept icon but still ships an alias of it (Google Material Design Icons 0.12.1 dropped 12 such icons), the alias's file takes the kept icon's place, so both names still render. When it ships neither (12 more there), the pack's own copy of the kept icon stays. Only an alias with nothing left, upstream or in the pack, stops the run, because it would point at nothing. Without this, icon-sets-bundled's first refresh brought back 2,619 of its 4,509 merged files.
+
 A dry run of a pack with several sets reports the whole pack's counts: `59,071 SVGs across 35 sets, 2,703 added, 291 removed, 26,200 changed`.
 
 ## Settings
