@@ -4,6 +4,8 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-01
+
 ### Added
 
 - A sync that moves a pack to a new upstream version now warns when the pack's prose still names the old one: Markdown at the pack root and under `docs/`, and `package.description` in the version file (`CHANGELOG.md` is skipped). The sync stamps version keys only, so icon-sets-lucide#6 kept 1.68.0 in four places after moving to 1.72.0. The warning lists the files, and the run records them in the `version_stamp_stale_prose` metric.
