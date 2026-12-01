@@ -427,6 +427,22 @@ In both recipes, two emoji whose names slug alike each keep a file. The first in
 
 `manifest-pack` is never picked by `auto`: a pack config has to say `"recipe": "manifest-pack"`.
 
+#### What a set adds to upstream's files
+
+Each set in the set manifest names its upstream (`package`, `version`, and `path` or `variants`). Two settings change the files before they reach the pack, so an icon upstream did not change refreshes byte for byte:
+
+| Setting | On | Does |
+|---|---|---|
+| `root_fill` | a set, or one of its `variants` | adds `fill="currentColor"` to each icon's root `<svg>` that has no `fill` of its own, so the icon takes the text colour. A root that already has one (`fill="none"`, an upstream `currentColor`) and every child element are left alone. Only `currentColor` is accepted, and a set and its variant cannot both set it |
+| `root_fill_position` | beside `root_fill` | `first` or `last` (the default) among the root's attributes, matching how the pack already writes the set |
+| `slugify` | a set | renames upstream files to slugs: zondicons' `bookmark copy 2.svg` is the pack's `bookmark-copy-2.svg` |
+
+On a variant with no prefix or suffix, `root_fill` covers every icon no other variant claims: teeny-icons' solid icons gain it and its `-o` outline icons do not.
+
+A set whose upstream ships a file name containing whitespace fails its sync and names the files, unless the set has `slugify`. Without that check, `bookmark copy 2.svg` would land beside the pack's `bookmark-copy-2.svg` as a second icon with an id that no consumer can store.
+
+A dry run of a pack with several sets reports the whole pack's counts: `59,071 SVGs across 35 sets, 2,703 added, 291 removed, 26,200 changed`.
+
 ## Settings
 
 Settings are the knobs that are not about one pack's upstream: dry runs, the git identity, the base

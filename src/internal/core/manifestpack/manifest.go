@@ -36,6 +36,13 @@ type Variant struct {
 	// neither is the unmarked one, which is how teeny-icons spells `solid`.
 	Prefix string `json:"prefix,omitempty"`
 	Suffix string `json:"suffix,omitempty"`
+
+	// RootFill and RootFillPosition give this variant's icons a root fill
+	// (see SetSource.RootFill), for a set whose variants differ: teeny-icons'
+	// solid icons carry fill="currentColor" in the pack, its outline ones do
+	// not.
+	RootFill         string `json:"root_fill,omitempty"`
+	RootFillPosition string `json:"root_fill_position,omitempty"`
 }
 
 // SetSource is one set's upstream.
@@ -67,6 +74,21 @@ type SetSource struct {
 	// pack spells them differently. Only google-material-design-icons needs
 	// it: upstream ships `18_up_rating` against the pack's `18-up-rating`.
 	Separator string `json:"separator,omitempty"`
+
+	// RootFill adds fill="<value>" to each icon's root <svg> that has no fill
+	// of its own. The pack adds fill="currentColor" to many sets so an icon
+	// takes the text colour; upstream ships them without it, so a refresh
+	// would otherwise strip it and render them black. Only "currentColor" is
+	// accepted. RootFillPosition is where it goes among the root's
+	// attributes, "first" or "last" (the default), matching how the pack
+	// already writes the set, so an unchanged icon refreshes byte for byte.
+	RootFill         string `json:"root_fill,omitempty"`
+	RootFillPosition string `json:"root_fill_position,omitempty"`
+
+	// Slugify renames upstream files to slugs (lowercase, words joined by
+	// hyphens), for a set whose upstream ships names with spaces:
+	// zondicons' "bookmark copy 2.svg" is the pack's "bookmark-copy-2.svg".
+	Slugify bool `json:"slugify,omitempty"`
 
 	// Confidence is how the entry was established, carried over from the audit
 	// so a reader can tell a measured entry from an asserted one. An entry
@@ -139,9 +161,35 @@ func ParseManifestBytes(path string, data []byte) (*Manifest, error) {
 			if v.Path == "" {
 				return nil, fmt.Errorf("%s: set %q variant %d has no path", path, name, i)
 			}
+			if err := checkRootFill(v.RootFill, v.RootFillPosition); err != nil {
+				return nil, fmt.Errorf("%s: set %q variant %d: %w", path, name, i, err)
+			}
+			if v.RootFill != "" && src.RootFill != "" {
+				return nil, fmt.Errorf("%s: set %q sets root_fill on the set and on variant %d; use one", path, name, i)
+			}
+		}
+		if err := checkRootFill(src.RootFill, src.RootFillPosition); err != nil {
+			return nil, fmt.Errorf("%s: set %q: %w", path, name, err)
 		}
 	}
 	return &m, nil
+}
+
+// checkRootFill refuses a root fill other than currentColor, a position other
+// than first or last, and a position with no fill to place.
+func checkRootFill(fill, position string) error {
+	if fill != "" && fill != "currentColor" {
+		return fmt.Errorf("root_fill %q: only \"currentColor\" is supported", fill)
+	}
+	switch position {
+	case "", "first", "last":
+	default:
+		return fmt.Errorf("root_fill_position %q: want \"first\" or \"last\"", position)
+	}
+	if position != "" && fill == "" {
+		return fmt.Errorf("root_fill_position %q without a root_fill", position)
+	}
+	return nil
 }
 
 // Save writes a manifest, sorted and indented so a diff shows only what moved.

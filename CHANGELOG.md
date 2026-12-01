@@ -10,6 +10,9 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ### Fixed
 
+- **A manifest-pack refresh keeps the root fill the pack adds.** The bundled pack gives many sets `fill="currentColor"` on the root `<svg>`; upstream ships them without it, so a real sync would have stripped it and turned the icons black (a dry run showed fontawesome's 2,060 icons all changed, with identical path data). A set, or one of its variants, now takes `root_fill` (and `root_fill_position`, `first` or `last`) in the set manifest, and the new `RootFill` transform adds the attribute only where the root has no fill.
+- **Upstream file names with spaces no longer reach a pack.** zondicons ships `bookmark copy 2.svg`, which a refresh would have added beside the pack's `bookmark-copy-2.svg`. Every manifest-pack set now runs `NoSpacedNames`, which fails and names the files; `"slugify": true` on the set renames them to the pack's form.
+- **A pack of several sets reports the whole pack in its summary.** The closing line showed only the last set's counts ("297 SVGs, 18 added, 2 removed") for a dry run that would change 38,206 files across 29 sets. It now sums every set and says how many.
 - **A directory or file path saved from the Settings page with `~` now works at run time.** The form checked `~/packs` against the expanded path but saved it as typed, and the loader expands `~` only in list settings, so `workspace`, `config_dir`, `private_config_dir`, `npm_path` and the TLS files were read as the relative path `./~/packs`. The save now writes the absolute path it checked.
 - **The live setting check on a read-only server no longer looks paths up on disk.** It still validates every value, but no longer tells a session whether a path exists, is a directory or is executable.
 - **The packages-dirs save parses its own form.** It relied on the CSRF check having parsed the body, which that check does only when the token is in the form, not in a header.
