@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -78,12 +79,28 @@ type SetSource struct {
 	// RootFill adds fill="<value>" to each icon's root <svg> that has no fill
 	// of its own. The pack adds fill="currentColor" to many sets so an icon
 	// takes the text colour; upstream ships them without it, so a refresh
-	// would otherwise strip it and render them black. Only "currentColor" is
-	// accepted. RootFillPosition is where it goes among the root's
-	// attributes, "first" or "last" (the default), matching how the pack
-	// already writes the set, so an unchanged icon refreshes byte for byte.
+	// would otherwise strip it and render them black. "currentColor" and
+	// "none" are accepted; "none" is for a stroke set such as ikonate, whose
+	// upstream leaves fill and stroke to a stylesheet. RootFillPosition is
+	// where it goes among the root's attributes, "first" or "last" (the
+	// default), matching how the pack already writes the set, so an
+	// unchanged icon refreshes byte for byte.
 	RootFill         string `json:"root_fill,omitempty"`
 	RootFillPosition string `json:"root_fill_position,omitempty"`
+
+	// RootStroke adds stroke="<value>" to each icon's root <svg> that has no
+	// stroke of its own, after any root_fill and in the same position. Only
+	// "currentColor" is accepted. ikonate draws with strokes it expects a
+	// stylesheet to colour; without this its icons render invisible.
+	RootStroke string `json:"root_stroke,omitempty"`
+
+	// Recolor lists hard-coded colours ("#555", "black") that become
+	// currentColor wherever an icon uses them as a fill or a stroke: in
+	// fill and stroke attributes, and in fill and stroke declarations of a
+	// style attribute or a <style> element. The pack made these sets take the
+	// text colour when it vendored them; upstream ships grey or black. A
+	// colour not listed (a white highlight, a brand colour) is left alone.
+	Recolor []string `json:"recolor,omitempty"`
 
 	// Slugify renames upstream files to slugs (lowercase, words joined by
 	// hyphens), for a set whose upstream ships names with spaces:
@@ -171,15 +188,27 @@ func ParseManifestBytes(path string, data []byte) (*Manifest, error) {
 		if err := checkRootFill(src.RootFill, src.RootFillPosition); err != nil {
 			return nil, fmt.Errorf("%s: set %q: %w", path, name, err)
 		}
+		if src.RootStroke != "" && src.RootStroke != "currentColor" {
+			return nil, fmt.Errorf("%s: set %q: root_stroke %q: only \"currentColor\" is supported", path, name, src.RootStroke)
+		}
+		for _, c := range src.Recolor {
+			if !recolorable.MatchString(c) || c == "none" || c == "currentColor" || c == "transparent" {
+				return nil, fmt.Errorf("%s: set %q: recolor %q: want a hex colour, a colour name or rgb(...)", path, name, c)
+			}
+		}
 	}
 	return &m, nil
 }
 
-// checkRootFill refuses a root fill other than currentColor, a position other
-// than first or last, and a position with no fill to place.
+// recolorable is what a recolor entry may name: a hex colour, a colour name
+// or rgb(...). Not "none" or "currentColor", which are not colours to replace.
+var recolorable = regexp.MustCompile(`^(#[0-9A-Fa-f]{3,8}|[a-z]+|rgb\([0-9 ,.%]+\))$`)
+
+// checkRootFill refuses a root fill other than currentColor or none, a
+// position other than first or last, and a position with no fill to place.
 func checkRootFill(fill, position string) error {
-	if fill != "" && fill != "currentColor" {
-		return fmt.Errorf("root_fill %q: only \"currentColor\" is supported", fill)
+	if fill != "" && fill != "currentColor" && fill != "none" {
+		return fmt.Errorf("root_fill %q: only \"currentColor\" or \"none\" is supported", fill)
 	}
 	switch position {
 	case "", "first", "last":
