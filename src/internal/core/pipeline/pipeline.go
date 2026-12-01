@@ -99,6 +99,12 @@ const (
 	// keeps nothing (drop_retired).
 	KeyRetainedIcons = "retained_icons"
 
+	// KeyMergedAliases is the names MergeDuplicates merged into another icon,
+	// one "old<TAB>kept" line each (relative to the set, without ".svg"), for
+	// NoSilentLoss and for the sink that records them in the pack's
+	// aliases.json. Absent means the set does not merge duplicates.
+	KeyMergedAliases = "merged_aliases"
+
 	// KeyUpstreamRoot is the root of the fetched tree as the source left it,
 	// recorded by FindLicences before anything narrows it, so a stage reading
 	// an upstream data file (Exclude's metadata) still finds it.

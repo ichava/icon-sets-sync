@@ -49,7 +49,8 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 	licencesRoot := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "licenses")
 	retainedPath := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "retained.json")
 	cfg := packConfig(pack)
-	aliases, err := loadAliases(filepath.Join(pack.PackRoot, "resources", "assets", "svg", "aliases.json"))
+	aliasesPath := filepath.Join(pack.PackRoot, "resources", "assets", "svg", "aliases.json")
+	aliases, err := loadAliases(aliasesPath)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +119,13 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		if !src.DropRetired {
 			p.Transform(transforms.KeepRetired{Current: current})
 		}
+		// Byte-identical icons in one directory become aliases, unless the set
+		// says keep_duplicates. After the aliases and the retired icons, so it
+		// sees the tree the set will ship; before the check, which reads what
+		// it merged.
+		if !src.KeepDuplicates {
+			p.Transform(transforms.MergeDuplicates{Aliases: aliases[name], Current: current})
+		}
 		p.Transform(transforms.NoSilentLoss{Current: current, Aliases: aliases[name], AllowDrop: src.DropRetired})
 
 		// Report, do not enforce. This pack has never been sanitised: its
@@ -146,6 +154,10 @@ func buildManifestPack(pack *config.PackConfig, opts Options) ([]*pipeline.Pipel
 		p.Sink(sinks.LicenceTexts{Root: filepath.Join(licencesRoot, name), Set: name, MissingReason: src.LicenceMissing})
 		// What the refresh kept, and from which release, recorded in the pack.
 		p.Sink(sinks.RetainedIcons{Path: retainedPath, Set: name, Upstream: src.Package + "@" + version})
+		// The names it merged, recorded as aliases so core still renders them.
+		if !src.KeepDuplicates {
+			p.Sink(sinks.AliasesFile{Path: aliasesPath, Set: name})
+		}
 
 		pipelines = append(pipelines, p)
 	}
