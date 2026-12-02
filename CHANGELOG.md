@@ -4,6 +4,10 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ## [Unreleased]
 
+### Changed
+
+- **The maintainer guide describes what a manifest-pack refresh keeps.** `docs/maintainer-sync.md` now lists the guarantees (aliases stay aliases, new duplicates become aliases, retired icons stay and are recorded in `retained.json`, unresolvable names stop the run, `NoSilentLoss` checks it all), the `verify` step that gates the push, and the two failure modes they add.
+
 ## [0.1.6] - 2026-12-01
 
 v0.1.5 was tagged on f328569 without a release: its CHANGELOG had no `## [0.1.5]` section, so the release run refused to publish, and no `src/v0.1.5` tag exists. Tags are final, so its changes ship here.
