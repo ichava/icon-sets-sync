@@ -92,6 +92,28 @@ that mix sources (icon-sets-twemoji) or aggregate many upstreams get a
 dedicated recipe in `internal/core/recipes`,
 chosen by the config's `recipe` key.
 
+The `manifest-pack` recipe refreshes an aggregator pack (icon-sets-bundled)
+set by set, each from its own pinned upstream, and never takes anything the
+pack already ships away as a side effect:
+
+- **Aliases stay aliases.** Names the pack merged into another icon
+  (`resources/assets/svg/aliases.json`) are dropped from upstream's tree
+  (`KeepAliases`), so they never come back as files.
+- **New duplicates become aliases.** Files a release makes byte-identical to
+  another in the same directory are merged by the pack's rule (`MergeDuplicates`):
+  the name kept is one the pack ships, then the shortest, then the
+  alphabetically first.
+- **Retired icons stay.** An icon the pack ships that the release no longer has
+  keeps the pack's copy (`KeepRetired`) and is recorded in
+  `resources/assets/svg/retained.json` with the release that dropped it.
+- **Names core cannot resolve stop the run** (`AddressableNames`).
+- **`NoSilentLoss` checks all of it.** It fails a set whose refreshed tree would
+  lose a shipped icon or hold an aliased name.
+
+`drop_retired` and `keep_duplicates` on a set are the only ways out. Both are
+listed in [Configuration](configuration.md#what-a-set-adds-to-upstreams-files), with the rest of the
+set manifest.
+
 ### 3. Workflow template
 
 **The reusable workflow `.github/workflows/sync-pack.yml`** (`on: workflow_call`) is the CI mode
@@ -122,6 +144,11 @@ out the pack and this repository at `toolkit-ref`, builds `icon-sets-sync` with 
 `go -C .icon-sets-sync/src build`, links `/work` to the directory holding the checkout (the
 shipped configs name each pack as `/work/<pack>`), and runs the sync against
 `.icon-sets-sync/config`. No image is pulled and no release asset is downloaded.
+
+A pack whose git-branch sink sets `verify` has that command run on the sync's commit before
+anything is pushed: icon-sets-bundled runs its own test suite there. When it fails, nothing is
+pushed and no pull request opens. For a pack with a `composer.json`, `sync-pack.yml` sets up PHP
+(`php-version`, default `8.4`) first.
 
 The caller's cron fires on Mondays at 06:45 UTC; the 45-past-the-hour offset is borrowed from
 Homebrew's autobump cron to dodge the on-the-hour GitHub Actions load spike. The full caller is in
@@ -163,6 +190,8 @@ would be scope creep without user demand.
 | `gh pr create` rejected (already exists) | Orchestrator detects the existing PR and skips. Idempotent. |
 | A person added commits to the sync's pull request branch | A later run keeps them. The branch is stable (`chore/sync-upstream-<version>` by default), so the run still rebuilds it from the base with one new sync commit, then replays every commit on the old branch that the sync did not make, oldest first, keeping their authors; one whose change is already there is dropped. The sync marks each commit it makes with a `Sync-Commit: icon-sets-sync` trailer, so a commit is the sync's when it carries that trailer, whatever `git.author` says; a commit from before the trailer is the sync's only when it has the sync's identity *and* a subject in the commit-subject form, so a person whose own identity is set as `git.author` keeps their commits. The push names the tip it inspected (`--force-with-lease=<branch>:<sha>`), so a commit pushed during the run makes the push fail rather than vanish. A commit that no longer applies on the new sync stops the run as **needs review** (exit 3), naming it; nothing is pushed, so the pull request still has it. The checkout is put back on the branch it started on, so the next run syncs again rather than finding the pack already at the new version. Rebase it by hand, or merge or close the pull request, then run again. |
 | A refresh would rename or remove shipped icons | The run reads **needs review** and exits 3; it is not a failure. A rename is an icon whose bytes reappear at exactly one new path; a dropped duplicate's bytes stay at a path that ships today too (OpenMoji's black flags share one outline across hundreds of paths, so bytes alone cannot say which one moved); a removal has no copy anywhere. Both are listed in full: on the terminal, in `--json` as `reviews`, in the run page's table and, with `--github`, in the step summary plus `review-packs` in `$GITHUB_OUTPUT`. A dry run that would stop the same way reports the same list and writes nothing. Re-run with `--force`, or use the run page's "Re-run with --force" button, once the list has been checked. |
+| A refresh would lose a shipped icon or bring back an aliased name (manifest-pack) | `NoSilentLoss` stops the run and names the icons; nothing is committed. The keep rules above prevent it, so it means one of them has broken. Fix the toolkit, or set `drop_retired` on the set to remove retired icons on purpose. |
+| The pack's `verify` command fails on the sync's commit | Nothing is pushed and no pull request opens; the checkout returns to where it started, and the error carries the end of the command's output. Fix the pack or the refresh, then run again. |
 | Upstream licence no longer matches the pack's declared `licence` | The sync stops before the licence texts are touched and exits 1. `--json` marks the pack `licence_changed: true`; `sync-pack.yml` opens an issue instead of a pull request. |
 
 ## See also
