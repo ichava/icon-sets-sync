@@ -160,7 +160,7 @@ jobs:
       # (icon-sets-bundled#136). A PHP pack needs PHP and Composer for that.
       - name: Set up PHP for the pack's verify command
         if: hashFiles('composer.json') != ''
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ inputs.php-version }}
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, intl
