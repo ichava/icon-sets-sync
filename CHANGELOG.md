@@ -6,6 +6,7 @@ All notable changes to `ichava/icon-sets-sync` (formerly `ichava/maintainer-tool
 
 ### Changed
 
+- **The toolchain is go1.26.12** (`toolchain` in `src/go.mod`; the language floor stays 1.26.0), the patch release that fixes GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 in `net/http` and `mime/multipart`, which govulncheck reports as reachable.
 - **The maintainer guide describes what a manifest-pack refresh keeps.** `docs/maintainer-sync.md` now lists the guarantees (aliases stay aliases, new duplicates become aliases, retired icons stay and are recorded in `retained.json`, unresolvable names stop the run, `NoSilentLoss` checks it all), the `verify` step that gates the push, and the two failure modes they add.
 
 ## [0.1.6] - 2026-12-01

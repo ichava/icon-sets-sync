@@ -13,9 +13,10 @@ module github.com/ichava/icon-sets-sync/src
 go 1.26.0
 
 // The language floor stays 1.26.0; the toolchain is the patch release that
-// fixes GO-2026-6859 (net/http, fixed in go1.26.11). setup-go reads this line
+// fixes GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052 (net/http and
+// mime/multipart, fixed in go1.26.12). setup-go reads this line
 // through go-version-file, so CI builds and runs govulncheck on it.
-toolchain go1.26.11
+toolchain go1.26.12
 
 // v0.1.0 to v0.1.2 were published from history rewritten on 2026-11-13, so the
 // Go proxy and sum.golang.org serve code that git no longer holds. The next
@@ -23,17 +24,17 @@ toolchain go1.26.11
 retract [v0.1.0, v0.1.2] // published from history rewritten on 2026-11-13
 
 require (
-	github.com/charmbracelet/bubbles v1.0.0
-	github.com/charmbracelet/bubbletea v1.3.10
-	github.com/charmbracelet/lipgloss v1.1.0
+	github.com/charmbracelet/bubbles v1.0.1
+	github.com/charmbracelet/bubbletea v1.3.11
+	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/mattn/go-isatty v0.0.24
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/muesli/termenv v0.16.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 )
 
 require (
